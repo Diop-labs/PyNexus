@@ -1,0 +1,58 @@
+# A = @wraith_c, B = @Vatra, C = @Sidi.
+# Avec la protection de branche "Require review from Code Owners", seul le proprietaire
+# d'un fichier valide les PR qui le modifient. Dernier motif qui correspond = proprietaire retenu.
+
+# --- A : regles de gestion, sessions, reservation, fichiers, tache du soir ------------------
+/src/centre_numerique/config.py                         @wraith_c
+/src/centre_numerique/exceptions.py                     @wraith_c
+/src/centre_numerique/models/session.py                 @wraith_c
+/src/centre_numerique/models/reservation.py             @wraith_c
+/src/centre_numerique/services/session_service.py       @wraith_c
+/src/centre_numerique/services/reservation_service.py   @wraith_c
+/src/centre_numerique/fichiers.py                       @wraith_c
+/src/centre_numerique/tasks/                            @wraith_c
+/tests/test_session.py                                  @wraith_c
+/tests/test_session_service.py                          @wraith_c
+/tests/test_reservation_service.py                      @wraith_c
+/tests/test_fichiers.py                                 @wraith_c
+/tests/test_cloture.py                                  @wraith_c
+
+# --- B : donnees (SQLite, PostgreSQL), donnees d'essai, ping --------------------------------
+/src/centre_numerique/storage/                          @Vatra
+/src/centre_numerique/utils.py                          @Vatra
+/src/centre_numerique/demo.py                           @Vatra
+/src/centre_numerique/models/resultat_ping.py           @Vatra
+/src/centre_numerique/services/ping_service.py          @Vatra
+/tests/conftest.py                                      @Vatra
+/tests/test_contrat_stockage.py                         @Vatra
+/tests/test_sqlite.py                                   @Vatra
+/tests/test_postgresql.py                               @Vatra
+/tests/test_ping_service.py                             @Vatra
+/tests/test_demo.py                                     @Vatra
+/.github/                                               @Vatra
+
+# --- C : modeles, services annexes, inventaire, statistiques, menu --------------------------
+/src/centre_numerique/models/enums.py                   @Sidi
+/src/centre_numerique/models/_validation.py             @Sidi
+/src/centre_numerique/models/poste.py                   @Sidi
+/src/centre_numerique/models/usager.py                  @Sidi
+/src/centre_numerique/models/incident.py                @Sidi
+/src/centre_numerique/models/logiciel.py                @Sidi
+/src/centre_numerique/services/poste_service.py         @Sidi
+/src/centre_numerique/services/usager_service.py        @Sidi
+/src/centre_numerique/services/inventaire_service.py    @Sidi
+/src/centre_numerique/statistiques.py                   @Sidi
+/src/centre_numerique/affichage.py                      @Sidi
+/src/centre_numerique/main.py                           @Sidi
+/tests/test_modeles.py                                  @Sidi
+/tests/test_poste_service.py                            @Sidi
+/tests/test_usager_service.py                           @Sidi
+/tests/test_inventaire_service.py                       @Sidi
+/tests/test_statistiques.py                             @Sidi
+/tests/test_main.py                                     @Sidi
+
+# --- Partage : n'importe lequel des trois peut valider --------------------------------------
+/pyproject.toml                                         @wraith_c @Vatra @Sidi
+/README.md                                              @wraith_c @Vatra @Sidi
+/CONCEPTION.md                                          @wraith_c @Vatra @Sidi
+/tests/test_architecture.py                             @wraith_c @Vatra @Sidi
