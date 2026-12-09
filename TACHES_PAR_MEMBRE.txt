@@ -1,0 +1,240 @@
+==============================================================================
+ CENTRE NUMERIQUE (sujet 8) - CE QUE CHAQUE MEMBRE DOIT FAIRE
+ Squelette v3 - A = wraith_c, B = Vatra, C = Sidi
+==============================================================================
+
+0. A LIRE EN PREMIER
+------------------------------------------------------------------------------
+Le squelette fige tous les CONTRATS entre vous trois : champs des modeles,
+interface Stockage (classe abstraite), signatures des services, formats CSV,
+exceptions. Donc chacun code sa partie dans son coin, sans attendre les
+autres : vous savez deja ce que les autres vont fournir.
+
+Dans le code, cherchez "TODO (A)", "TODO (B)" ou "TODO (C)" : c'est votre
+travail. Tout ce qui n'est pas marque TODO est fourni, ne le reecrivez pas.
+
+REGLES
+  1. Chacun ne modifie QUE ses fichiers (voir .github/CODEOWNERS).
+  2. Les signatures marquees FIGEES ne changent pas. Si un contrat est faux :
+     ouvrir une issue GitHub, accord des 3, puis un seul commit qui corrige
+     le contrat ET tout ce qu'il casse.
+  3. Une branche par tache, une Pull Request par tache, CI verte avant fusion,
+     validation par le proprietaire du fichier (code owner).
+  4. Chacun doit ECRIRE et SAVOIR EXPLIQUER son code a la soutenance. Les
+     commits doivent refleter qui a fait quoi : pas de gros commit unique.
+  5. Avant chaque commit :
+        uv run ruff check . && uv run ruff format .
+        uv run mypy
+        uv run pytest
+
+CE QUE LE SQUELETTE FOURNIT (ne pas refaire)
+  - exceptions.py complet ; config.py, utils.py (horloge injectable).
+  - Modeles : champs figes, quelques methodes naives (est_ouverte, duree,
+    est_en_panne...). Les __post_init__ sont VIDES : la validation est a faire.
+  - storage/base.py : contrat Stockage complet et documente.
+  - storage/memory.py : StockageMemoire COMPLET (sert de double de test et de
+    demo). Il n'entre pas dans votre budget de lignes.
+  - storage/fabrique.py : creer_stockage() (variables CENTRE_NUMERIQUE_BASE et
+    CENTRE_NUMERIQUE_DSN) ; sqlite/postgresql a brancher par B.
+  - tests/conftest.py (FauxHorloge, fixture stockage, horloge),
+    tests/test_contrat_stockage.py (19 tests fournis),
+    tests/test_architecture.py (couches, pas de print/input/SQL dans models).
+  - pyproject.toml, CI GitHub, ruff, mypy strict, .gitignore.
+  - Etat : ruff et mypy propres, 97 tests passent (19 du contrat + architecture).
+
+CONTRATS CSV (dates "AAAA-MM-JJ HH:MM")
+  usagers.csv    matricule,nom
+  postes.csv     nom,statut[,adresse]
+  sessions.csv   poste,matricule,debut,fin
+  incidents.csv  poste,description,signale_le,resolu_le
+
+REGLES DE GESTION (a faire respecter par SessionService, A)
+  1. un poste = une seule session ouverte        -> PosteOccupeError
+  2. un usager = une seule session ouverte       -> UsagerDejaConnecteError
+  3. poste en panne non attribuable              -> PosteEnPanneError
+  4. session <= 2 h (cloturer plafonne la fin a debut + 2 h, sans erreur ;
+     le modele Session refuse > 2 h)             -> DureeMaxDepasseeError
+  5. quota 10 h/semaine (lundi 00:00 -> lundi suivant, sessions ouvertes
+     comprises, calcul par chevauchement)        -> QuotaDepasseError
+
+
+1. LIGNES : CE QUI EST MESURE ET CE QUI RESTE
+------------------------------------------------------------------------------
+"Lignes de code" = sans lignes vides, commentaires ni docstrings.
+"Lignes totales" = toutes les lignes (comme wc -l).
+
+Mesure sur le squelette (hors memory.py) :
+   src    : 1254 lignes totales, 483 lignes de code
+   tests  :  496 lignes totales, 233 lignes de code
+   memory.py (fourni, hors budget) : 327 totales / 220 code
+   Total squelette : 1750 totales / 716 code
+
+Objectifs PAR MEMBRE (lignes de code a ECRIRE, tests inclus) :
+
+   Membre | src (code) | tests (code) | nb tests | total code
+   -------+------------+--------------+----------+-----------
+   A      |   ~310     |    ~270      |  ~29     |   ~580
+   B      |   ~460     |    ~230      |  ~25     |   ~690
+   C      |   ~400     |    ~280      |  ~31     |   ~680
+   -------+------------+--------------+----------+-----------
+   Total  |  ~1170     |    ~780      |  ~85     |  ~1950
+
+Projet fini = squelette (716) + ~1950 = ~2670 lignes de code, plus le
+StockageMemoire fourni (220) = ~2890. Le plan "3740" tient donc COMME PLAFOND
+en lignes de code (marge ~1000 : docstrings, extensions plus riches, tests en
+plus). En lignes TOTALES (commentaires, vides, docstrings compris) le projet
+final fera plutot ~4700. Ne gonflez pas le code pour atteindre un chiffre :
+un code court et juste vaut mieux. Mesure rapide (lignes totales) :
+   wc -l src/centre_numerique/**/*.py tests/*.py
+
+
+2. PARTIE DE A (wraith_c) - regles de gestion, sessions, fichiers, tache du soir
+------------------------------------------------------------------------------
+Ordre conseille, chaque etape = une PR.
+
+A1. models/session.py : __post_init__ (poste_id, usager_id > 0 ; fin >= debut ;
+    duree <= 2 h sinon DureeMaxDepasseeError ; dates naives) + cloturer().
+    Tests : tests/test_session.py (>= 5).
+A2. services/session_service.py (le coeur, ~120 lignes) :
+    ouvrir_session, cloturer_session, cloturer_sessions_oubliees,
+    temps_utilise_cette_semaine. Les 5 regles. Utiliser Stockage
+    (sessions_chevauchant pour le quota) et l'horloge injectee.
+    Tests : tests/test_session_service.py (>= 10) avec StockageMemoire et
+    FauxHorloge : un test par regle + cas limites (exactement 10 h, session
+    a cheval sur dimanche/lundi, poste remis en service).
+A3. fichiers.py : importer_usagers, importer_postes (RapportImport : lignes
+    importees + rejets avec numero de ligne et cause, ne jamais planter sur
+    une ligne fautive), exporter_sessions_csv, exporter_json.
+    Tests : tests/test_fichiers.py (>= 5), avec tmp_path.
+A4. tasks/cloture.py : construire_parseur (--sortie, --verbeux, --a-blanc),
+    rapport_du_jour, main (codes 0/1/2, logging). Pour les pannes ouvertes,
+    appeler directement Stockage.lister_incidents(non_resolus_seulement=True).
+    Tests : tests/test_cloture.py (>= 4) : appeler main(["--a-blanc", ...]).
+A5. EXTENSION reservation : models/reservation.py (validation : fin > debut,
+    ids > 0) + services/reservation_service.py (reserver, annuler,
+    reservations_du_poste ; CreneauIndisponibleError si chevauchement ;
+    refuser poste en panne). Tests : tests/test_reservation_service.py (>= 5).
+    A ne la commence qu'une fois A1-A4 fusionnes et CI verte.
+
+Dependances residuelles de A :
+  - Les importeurs (A3) s'appuient sur PosteService/UsagerService (C) : en
+    attendant C, tester avec de faux services (classes simples avec les memes
+    methodes) ou ecrire d'abord la logique de lecture/rejets, puis brancher
+    quand C a fusionne.
+  - Les tests qui creent un Usager invalide dependent de la validation de C.
+
+
+3. PARTIE DE B (Vatra) - donnees : SQLite, PostgreSQL, ping, donnees d'essai
+------------------------------------------------------------------------------
+B1. storage/sqlite.py : StockageSqlite implemente TOUT le contrat Stockage
+    (postes, usagers, sessions, incidents + extensions reservations, pings,
+    logiciels/installations) sur le schema de CONCEPTION.md (valide sous
+    SQLite). Requetes parametrees (jamais de SQL dans une f-string : le test
+    d'architecture le verifie), PRAGMA foreign_keys = ON, transactions, erreurs
+    de base traduites en exceptions du projet (DoublonError, StockageError...).
+    Brancher creer_stockage("sqlite"). Si vous changez le comportement du
+    contrat, c'est faux : le comportement de reference est celui de
+    StockageMemoire.
+    Tests : ajouter "sqlite" a la fixture `stockage` de conftest.py : les 19
+    tests du contrat doivent passer sur SQLite sans modification. Puis
+    tests/test_sqlite.py (>= 5) : persistance entre deux connexions,
+    contraintes de la base, fichier temporaire.
+B2. storage/postgresql.py : meme chose avec psycopg. Tests (>= 2) qui se
+    SAUTENT proprement (pytest.skip) si CENTRE_NUMERIQUE_DSN est absent.
+B3. Completer tests/test_contrat_stockage.py (>= 8 tests : extensions,
+    bornes de sessions_chevauchant, doublons insensibles a la casse...).
+B4. models/resultat_ping.py : validation (latence >= 0 ; joignable <=>
+    latence presente) + services/ping_service.py : ping_systeme (commande ping
+    du systeme, subprocess SANS shell=True, delai maximum), ping_simule
+    (deterministe, sans reseau, pour les tests/hors ligne),
+    PingService.verifier_poste / verifier_tous / postes_injoignables.
+    Tests : tests/test_ping_service.py (>= 5), toujours avec ping_simule ou un
+    faux Pinger : aucun test ne doit toucher le reseau.
+B5. demo.py : generer (CSV fictifs realistes dans un dossier, graine fixe =
+    meme resultat a chaque fois) + main. Tests : tests/test_demo.py (>= 5).
+    Les CSV produits doivent respecter les formats figes ci-dessus et etre
+    importables par le code de A.
+
+Dependances residuelles de B : aucune pour B1-B4. B5 : verifier les CSV avec
+un lecteur csv standard (pas avec le code de A) tant que A n'a pas fusionne.
+
+
+4. PARTIE DE C (Sidi) - modeles, services annexes, inventaire, stats, menu
+------------------------------------------------------------------------------
+C1. models/_validation.py (helpers) + modeles Poste, Usager, Incident,
+    Logiciel : __post_init__ (nom 1-50 car., matricule 3-20 car., description
+    1-500 car., dates naives...) et methodes (declarer_en_panne,
+    remettre_en_service, resoudre). Tests : tests/test_modeles.py (>= 8).
+C2. services/poste_service.py, usager_service.py : ajouter/inscrire (doublons
+    -> DoublonError, insensibles a la casse), lister, rechercher, renommer /
+    modifier_nom, declarer_panne, resoudre_incident, incidents_non_resolus.
+    Tests : test_poste_service.py (>= 5), test_usager_service.py (>= 3).
+C3. statistiques.py : occupation_par_heure (une session 09:45-10:15 =
+    15 min en heure 9 et 15 min en heure 10), postes_les_plus_utilises,
+    duree_moyenne, 2 graphiques Matplotlib (axes titres, fichier cree).
+    Utiliser pandas OU du Python simple, mais sans SQL. Les sessions ouvertes
+    sont ignorees. Tests : tests/test_statistiques.py (>= 5), graphiques dans
+    tmp_path.
+C4. affichage.py + main.py : menu texte. main() -> int. Les services
+    arrivent par un conteneur d'injection (voir la signature) pour que les
+    tests mettent de FAUX services. Entrees invalides = message clair, jamais
+    de traceback. Tests : tests/test_main.py (>= 6) avec monkeypatch d'input
+    (FIN de saisie comprise).
+C5. EXTENSION inventaire : models/logiciel.py (validation) +
+    services/inventaire_service.py (declarer_logiciel, lister_logiciels,
+    installer, desinstaller, inventaire_du_poste, postes_avec_logiciel).
+    Tests : tests/test_inventaire_service.py (>= 4). A commencer une fois
+    C1-C4 fusionnes et CI verte.
+
+Dependances residuelles de C :
+  - Le menu (C4) appelle les services de A et B : tant qu'ils ne sont pas
+    fusionnes, tester avec de faux services.
+  - Les graphiques/statistiques recoivent des listes de Session : construire
+    les Session a la main dans les tests (Session est validee par A : si A n'a
+    pas fini, utiliser des dates simples et valides).
+
+
+5. TRAVAIL COMMUN
+------------------------------------------------------------------------------
+  - Lire ENSEMBLE le code des autres avant la soutenance (chacun doit pouvoir
+    repondre sur tout le projet, pas seulement sa partie).
+  - README.md : chacun met a jour ses lignes (retirer le sablier quand c'est
+    fait). CONCEPTION.md : mettre a jour avec ce qui est reellement code.
+  - Relecture croisee : chacun relit au moins une PR des deux autres.
+
+
+6. CALENDRIER CONSEILLE
+------------------------------------------------------------------------------
+  - Jalon 1 (seance 8)  : A1-A2, B1, C1-C2 fusionnes (la base du projet).
+  - Jalon 2 (seance 10) : A3-A4, B2-B4, C3-C4 fusionnes. Projet utilisable de
+    bout en bout avec StockageMemoire puis SQLite.
+  - Jalon 3 (seance 12) : les 3 extensions fusionnees, README et CONCEPTION a
+    jour, couverture >= 80 %.
+  - Remise : tag v1.0 AVANT minuit la veille de la soutenance (seance 13).
+  Les extensions ne commencent qu'apres la base fusionnee et la CI verte.
+
+
+7. CHECKLIST AVANT LE TAG v1.0
+------------------------------------------------------------------------------
+  [ ] uv sync, puis COMMITER uv.lock ; verifier avec uv sync --locked
+      (uv.lock n'est pas dans le zip : il faut le generer avec reseau)
+  [ ] pyproject.toml : decommenter  fail_under = 80  dans [tool.coverage.report]
+  [ ] ruff check, ruff format --check, mypy, pytest --cov : tout vert, CI verte
+  [ ] plus aucun "TODO" ni NotImplementedError dans src/
+  [ ] protection de la branche main : PR obligatoire + "Require review from
+      Code Owners" + CI obligatoire
+  [ ] README (etat reel, sans sabliers, nombre de tests et couverture) et
+      CONCEPTION a jour
+  [ ] les 3 extensions marchent, avec leurs tests
+  [ ] historique Git : commits de chacun, messages clairs
+  [ ] git tag v1.0 && git push --tags
+
+COMMANDES GIT UTILES
+  git switch -c a1-session-modele       # une branche par tache
+  git add -p && git commit -m "Valide le modele Session"
+  git push -u origin a1-session-modele  # puis ouvrir la PR sur GitHub
+  git switch main && git pull           # avant de commencer la tache suivante
+
+CONSEIL : en cas de doute sur le cahier des charges (extension, format,
+note), demandez a l'enseignant AVANT de coder, pas apres.
+==============================================================================
