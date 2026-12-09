@@ -1,11 +1,17 @@
-"""Ping des postes (extension B). A ECRIRE PAR B. Signatures FIGEES.
+"""Ping des postes (extension B). Signatures FIGEES.
 
 Le ping reel (`ping_systeme`) depend du reseau ; `ping_simule` le remplace pour la demo hors
 ligne et pour les tests. Le service recoit le pinger en parametre : on ne teste jamais le reseau.
 """
 
+import platform
+import re
+import shutil
+import subprocess
+import zlib
 from collections.abc import Callable
 
+from centre_numerique.exceptions import DonneesInvalidesError
 from centre_numerique.models import Poste, ResultatPing
 from centre_numerique.storage import Stockage
 from centre_numerique.utils import Horloge, maintenant
@@ -13,19 +19,47 @@ from centre_numerique.utils import Horloge, maintenant
 Pinger = Callable[[str], float | None]
 """Recoit une adresse, renvoie la latence en millisecondes, ou None si le poste est injoignable."""
 
+_LATENCE = re.compile(r"(\d+(?:[.,]\d+)?)\s*ms")
+
 
 def ping_systeme(adresse: str) -> float | None:
-    """TODO (B) : ping reel (commande `ping` du systeme via `subprocess`, avec un delai maximal).
+    """Ping reel via la commande systeme, sans shell et avec un delai maximal.
 
-    Doit marcher sous Windows et Linux, ne jamais lever d'exception sur un poste injoignable
-    (renvoyer None) et ne jamais construire la commande par concatenation de texte.
+    Ne leve jamais d'exception pour un poste injoignable : renvoie None.
     """
-    raise NotImplementedError
+    executable = shutil.which("ping")
+    if executable is None:
+        return None
+    if platform.system() == "Windows":
+        commande = [executable, "-n", "1", "-w", "1000", adresse]
+    else:
+        commande = [executable, "-c", "1", "-W", "1", adresse]
+    try:
+        resultat = subprocess.run(  # noqa: S603
+            commande,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except OSError:
+        return None
+    except subprocess.SubprocessError:
+        return None
+    if resultat.returncode != 0:
+        return None
+    correspondance = _LATENCE.search(resultat.stdout)
+    if correspondance is None:
+        return 0.0
+    return float(correspondance.group(1).replace(",", "."))
 
 
 def ping_simule(adresse: str) -> float | None:
-    """TODO (B) : reponse deterministe pour la demo (ex. une adresse sur cinq est injoignable)."""
-    raise NotImplementedError
+    """Reponse deterministe pour la demo : une adresse sur cinq est injoignable."""
+    empreinte = zlib.crc32(adresse.encode("utf-8"))
+    if empreinte % 5 == 0:
+        return None
+    return round(1.0 + (empreinte % 500) / 10.0, 1)
 
 
 class PingService:
@@ -40,18 +74,39 @@ class PingService:
         self._horloge = horloge
 
     def verifier_poste(self, poste_id: int) -> ResultatPing:
-        """TODO (B) : ping le poste, enregistre et renvoie le resultat.
+        """Ping le poste, enregistre et renvoie le resultat.
 
         Raises:
             PosteIntrouvableError
             DonneesInvalidesError: le poste n'a pas d'adresse.
         """
-        raise NotImplementedError
+        poste = self._stockage.obtenir_poste(poste_id)
+        if poste.adresse is None or not poste.adresse.strip():
+            raise DonneesInvalidesError(f"Le poste {poste_id} n'a pas d'adresse.")
+        latence = self._pinger(poste.adresse)
+        resultat = ResultatPing(
+            poste_id=poste_id,
+            instant=self._horloge(),
+            joignable=latence is not None,
+            latence_ms=latence,
+        )
+        return self._stockage.enregistrer_ping(resultat)
 
     def verifier_tous(self) -> list[ResultatPing]:
-        """TODO (B) : ping tous les postes qui ont une adresse (les autres sont ignores)."""
-        raise NotImplementedError
+        """Ping tous les postes qui ont une adresse (les autres sont ignores)."""
+        resultats: list[ResultatPing] = []
+        for poste in self._stockage.lister_postes():
+            if poste.id is not None and poste.adresse is not None and poste.adresse.strip():
+                resultats.append(self.verifier_poste(poste.id))
+        return resultats
 
     def postes_injoignables(self) -> list[Poste]:
-        """TODO (B) : postes dont le DERNIER ping est un echec (jamais verifies : exclus)."""
-        raise NotImplementedError
+        """Postes dont le DERNIER ping est un echec (jamais verifies : exclus)."""
+        injoignables: list[Poste] = []
+        for poste in self._stockage.lister_postes():
+            if poste.id is None:
+                continue
+            dernier = self._stockage.dernier_ping(poste.id)
+            if dernier is not None and not dernier.joignable:
+                injoignables.append(poste)
+        return injoignables
