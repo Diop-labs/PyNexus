@@ -1,4 +1,3 @@
-import os
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -23,40 +22,11 @@ class FauxHorloge:
         self.instant += duree
 
 
-def _reinitialiser_postgresql(dsn: str) -> None:
-    """Vide la base PostgreSQL de test avant chaque scenario."""
-    import psycopg
-
-    with psycopg.connect(dsn) as connexion:
-        connexion.execute(
-            "DROP TABLE IF EXISTS installations, pings, reservations, sessions, "
-            "incidents, usagers, postes, logiciels CASCADE"
-        )
-        connexion.commit()
-
-
-@pytest.fixture(
-    params=[
-        "memoire",
-        "sqlite",
-        pytest.param(
-            "postgresql",
-            marks=pytest.mark.skipif(
-                not os.environ.get(VARIABLE_DSN),
-                reason=f"{VARIABLE_DSN} absent : PostgreSQL non teste.",
-            ),
-        ),
-    ]
-)
+@pytest.fixture(params=["memoire"])
 def stockage(request: pytest.FixtureRequest, tmp_path: Path) -> Stockage:
-    """Un stockage neuf, sur chaque implementation disponible.
-
-    `postgresql` est saute proprement quand `CENTRE_NUMERIQUE_DSN` est absent.
+    """Un stockage neuf. B ajoute "sqlite" (puis "postgresql", saute sans serveur) a `params` :
+    tous les tests de `test_contrat_stockage.py` s'executent alors sur chaque implementation.
     """
-    if request.param == "postgresql":
-        dsn = os.environ[VARIABLE_DSN]
-        _reinitialiser_postgresql(dsn)
-        return creer_stockage({VARIABLE_BASE: request.param, VARIABLE_DSN: dsn})
     environnement = {VARIABLE_BASE: request.param, VARIABLE_DSN: str(tmp_path / "test.db")}
     return creer_stockage(environnement)
 
