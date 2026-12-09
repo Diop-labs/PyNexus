@@ -1,4 +1,6 @@
- #Membre2
+"""Notes de travail sur la partie usagers et sessions."""
+
+# Membre2
 # Rôle : Gestion des usager et des sessions
 # . Classe Usager
 # . Classe Session
