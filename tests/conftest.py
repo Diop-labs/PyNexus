@@ -22,9 +22,11 @@ class FauxHorloge:
         self.instant += duree
 
 
-@pytest.fixture(params=["memoire", "sqlite"])
+@pytest.fixture(params=["memoire"])
 def stockage(request: pytest.FixtureRequest, tmp_path: Path) -> Stockage:
-    """Un stockage neuf pour chaque implementation disponible."""
+    """Un stockage neuf. B ajoute "sqlite" (puis "postgresql", saute sans serveur) a `params` :
+    tous les tests de `test_contrat_stockage.py` s'executent alors sur chaque implementation.
+    """
     environnement = {VARIABLE_BASE: request.param, VARIABLE_DSN: str(tmp_path / "test.db")}
     return creer_stockage(environnement)
 
