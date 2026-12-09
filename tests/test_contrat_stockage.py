@@ -136,52 +136,23 @@ def test_sessions_ouvertes_par_poste_et_par_usager(stockage: Stockage) -> None:
 
 
 def test_sessions_triees_par_debut(stockage: Stockage) -> None:
-    poste_1 = stockage.ajouter_poste(Poste(nom="PC-01"))
-    poste_2 = stockage.ajouter_poste(Poste(nom="PC-02"))
-    usager_1 = stockage.ajouter_usager(Usager(nom="Aminata", matricule="ETU001"))
-    usager_2 = stockage.ajouter_usager(Usager(nom="Ibrahim", matricule="ETU002"))
-    assert poste_1.id is not None
-    assert poste_2.id is not None
-    assert usager_1.id is not None
-    assert usager_2.id is not None
-    stockage.ajouter_session(
-        Session(poste_id=poste_1.id, usager_id=usager_1.id, debut=LUNDI_8H + timedelta(hours=1))
-    )
-    stockage.ajouter_session(Session(poste_id=poste_2.id, usager_id=usager_2.id, debut=LUNDI_8H))
-    assert [s.poste_id for s in stockage.lister_sessions()] == [poste_2.id, poste_1.id]
+    stockage.ajouter_session(Session(poste_id=1, usager_id=1, debut=LUNDI_8H + timedelta(hours=1)))
+    stockage.ajouter_session(Session(poste_id=2, usager_id=2, debut=LUNDI_8H))
+    assert [s.poste_id for s in stockage.lister_sessions()] == [2, 1]
 
 
 def test_sessions_debutees_entre_filtre_par_usager(stockage: Stockage) -> None:
-    poste_1 = stockage.ajouter_poste(Poste(nom="PC-01"))
-    poste_2 = stockage.ajouter_poste(Poste(nom="PC-02"))
-    usager_1 = stockage.ajouter_usager(Usager(nom="Aminata", matricule="ETU001"))
-    usager_2 = stockage.ajouter_usager(Usager(nom="Ibrahim", matricule="ETU002"))
-    assert poste_1.id is not None
-    assert poste_2.id is not None
-    assert usager_1.id is not None
-    assert usager_2.id is not None
-    stockage.ajouter_session(Session(poste_id=poste_1.id, usager_id=usager_1.id, debut=LUNDI_8H))
-    stockage.ajouter_session(Session(poste_id=poste_2.id, usager_id=usager_2.id, debut=LUNDI_8H))
-    trouvees = stockage.sessions_debutees_entre(
-        LUNDI_8H, LUNDI_8H + timedelta(days=7), usager_id=usager_1.id
-    )
-    assert [s.usager_id for s in trouvees] == [usager_1.id]
+    stockage.ajouter_session(Session(poste_id=1, usager_id=1, debut=LUNDI_8H))
+    stockage.ajouter_session(Session(poste_id=2, usager_id=2, debut=LUNDI_8H))
+    trouvees = stockage.sessions_debutees_entre(LUNDI_8H, LUNDI_8H + timedelta(days=7), usager_id=1)
+    assert [s.usager_id for s in trouvees] == [1]
 
 
 def test_sessions_chevauchant_voit_la_session_commencee_avant_la_semaine(
     stockage: Stockage,
 ) -> None:
-    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
-    usager = stockage.ajouter_usager(Usager(nom="Aminata", matricule="ETU001"))
-    assert poste.id is not None
-    assert usager.id is not None
     a_cheval = stockage.ajouter_session(
-        Session(
-            poste_id=poste.id,
-            usager_id=usager.id,
-            debut=DIMANCHE_23H,
-            fin=DIMANCHE_23H + timedelta(hours=2),
-        )
+        Session(poste_id=1, usager_id=1, debut=DIMANCHE_23H, fin=DIMANCHE_23H + timedelta(hours=2))
     )
     trouvees = stockage.sessions_chevauchant(LUNDI_MINUIT, SEMAINE_SUIVANTE)
     assert trouvees == [a_cheval]
@@ -190,26 +161,12 @@ def test_sessions_chevauchant_voit_la_session_commencee_avant_la_semaine(
 
 
 def test_sessions_chevauchant_bornes_et_sessions_ouvertes(stockage: Stockage) -> None:
-    poste_1 = stockage.ajouter_poste(Poste(nom="PC-01"))
-    poste_2 = stockage.ajouter_poste(Poste(nom="PC-02"))
-    poste_3 = stockage.ajouter_poste(Poste(nom="PC-03"))
-    usager_1 = stockage.ajouter_usager(Usager(nom="Aminata", matricule="ETU001"))
-    usager_2 = stockage.ajouter_usager(Usager(nom="Ibrahim", matricule="ETU002"))
-    assert poste_1.id is not None
-    assert poste_2.id is not None
-    assert poste_3.id is not None
-    assert usager_1.id is not None
-    assert usager_2.id is not None
-    finie_avant = Session(
-        poste_id=poste_1.id, usager_id=usager_1.id, debut=DIMANCHE_23H, fin=LUNDI_MINUIT
-    )
+    finie_avant = Session(poste_id=1, usager_id=1, debut=DIMANCHE_23H, fin=LUNDI_MINUIT)
     stockage.ajouter_session(finie_avant)  # finit pile a la borne : exclue
     stockage.ajouter_session(
-        Session(poste_id=poste_2.id, usager_id=usager_1.id, debut=SEMAINE_SUIVANTE)
+        Session(poste_id=2, usager_id=1, debut=SEMAINE_SUIVANTE)
     )  # debut = fin
-    ouverte = stockage.ajouter_session(
-        Session(poste_id=poste_3.id, usager_id=usager_2.id, debut=LUNDI_8H)
-    )
+    ouverte = stockage.ajouter_session(Session(poste_id=3, usager_id=1, debut=LUNDI_8H))
     assert stockage.sessions_chevauchant(LUNDI_MINUIT, SEMAINE_SUIVANTE) == [ouverte]
     assert stockage.sessions_chevauchant(LUNDI_MINUIT, SEMAINE_SUIVANTE, usager_id=99) == []
 
@@ -227,14 +184,8 @@ def test_incident_introuvable(stockage: Stockage) -> None:
 
 
 def test_incidents_non_resolus(stockage: Stockage) -> None:
-    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
-    assert poste.id is not None
-    ouvert = stockage.ajouter_incident(
-        Incident(poste_id=poste.id, description="a", signale_le=LUNDI_8H)
-    )
-    resolu = stockage.ajouter_incident(
-        Incident(poste_id=poste.id, description="b", signale_le=LUNDI_8H)
-    )
+    ouvert = stockage.ajouter_incident(Incident(poste_id=1, description="a", signale_le=LUNDI_8H))
+    resolu = stockage.ajouter_incident(Incident(poste_id=1, description="b", signale_le=LUNDI_8H))
     resolu.resoudre(LUNDI_8H + timedelta(hours=1))
     stockage.mettre_a_jour_incident(resolu)
     assert stockage.obtenir_incident(ouvert.id or 0) == ouvert
@@ -243,12 +194,8 @@ def test_incidents_non_resolus(stockage: Stockage) -> None:
 
 
 def test_incidents_filtres_par_poste(stockage: Stockage) -> None:
-    poste_1 = stockage.ajouter_poste(Poste(nom="PC-01"))
-    poste_2 = stockage.ajouter_poste(Poste(nom="PC-02"))
-    assert poste_1.id is not None
-    assert poste_2.id is not None
-    stockage.ajouter_incident(Incident(poste_id=poste_1.id, description="a", signale_le=LUNDI_8H))
+    stockage.ajouter_incident(Incident(poste_id=1, description="a", signale_le=LUNDI_8H))
     sur_poste_2 = stockage.ajouter_incident(
-        Incident(poste_id=poste_2.id, description="b", signale_le=LUNDI_8H)
+        Incident(poste_id=2, description="b", signale_le=LUNDI_8H)
     )
-    assert stockage.lister_incidents(poste_id=poste_2.id) == [sur_poste_2]
+    assert stockage.lister_incidents(poste_id=2) == [sur_poste_2]
