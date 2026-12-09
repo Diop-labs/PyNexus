@@ -30,10 +30,8 @@ def creer_stockage(environnement: Mapping[str, str] | None = None) -> Stockage:
         from centre_numerique.storage.sqlite import StockageSqlite
 
         return StockageSqlite(_dsn_requis(env, choix))
-    if choix == "postgresql":
-        from centre_numerique.storage.postgresql import StockagePostgresql
-
-        return StockagePostgresql(_dsn_requis(env, choix))
+    if choix in CHOIX_CONNUS:
+        raise ConfigurationError(f"Le stockage {choix!r} n'est pas encore implemente.")
     raise ConfigurationError(
         f"{VARIABLE_BASE} doit valoir l'un de {', '.join(CHOIX_CONNUS)} (recu : {choix!r})."
     )
