@@ -19,9 +19,6 @@ def creer_stockage(environnement: Mapping[str, str] | None = None) -> Stockage:
 
     `environnement` vaut `os.environ` par defaut ; les tests y passent un dictionnaire.
 
-    TODO (B) : ajouter la branche `postgresql` (adresse dans `CENTRE_NUMERIQUE_DSN`),
-    puis retirer le message "pas encore implemente".
-
     Raises:
         ConfigurationError: choix inconnu, ou choix pas encore implemente.
     """
@@ -33,8 +30,10 @@ def creer_stockage(environnement: Mapping[str, str] | None = None) -> Stockage:
         from centre_numerique.storage.sqlite import StockageSqlite
 
         return StockageSqlite(_dsn_requis(env, choix))
-    if choix in CHOIX_CONNUS:
-        raise ConfigurationError(f"Le stockage {choix!r} n'est pas encore implemente.")
+    if choix == "postgresql":
+        from centre_numerique.storage.postgresql import StockagePostgresql
+
+        return StockagePostgresql(_dsn_requis(env, choix))
     raise ConfigurationError(
         f"{VARIABLE_BASE} doit valoir l'un de {', '.join(CHOIX_CONNUS)} (recu : {choix!r})."
     )
