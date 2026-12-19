@@ -1,11 +1,9 @@
 """Tests du CONTRAT `Stockage` : ils tournent sur chaque implementation listee dans conftest.
 
-FOURNI : les 19 tests du contrat de base ci-dessous (ne pas les supprimer).
-A ECRIRE PAR B (objectif : au moins 8 tests de plus) :
-- ajouter "sqlite" (puis "postgresql") aux params de la fixture `stockage` de conftest.py
-- tests du contrat des extensions : reservations (chevauchement, suppression),
-  pings (dernier_ping, ordre), inventaire (doublon nom/version, install idempotente,
-  postes_ayant_logiciel, ids inconnus)
+Contient les 19 tests du contrat de base, puis les tests des extensions ecrits par B :
+reservations (chevauchement, suppression), pings (dernier_ping, ordre, filtre),
+inventaire (doublon nom/version, install idempotente, postes_ayant_logiciel, ids inconnus)
+et les bornes de `sessions_chevauchant`.
 """
 
 from datetime import timedelta
@@ -15,11 +13,21 @@ import pytest
 from centre_numerique.exceptions import (
     DoublonError,
     IncidentIntrouvableError,
+    LogicielIntrouvableError,
     PosteIntrouvableError,
+    ReservationIntrouvableError,
     SessionIntrouvableError,
     UsagerIntrouvableError,
 )
-from centre_numerique.models import Incident, Poste, Session, Usager
+from centre_numerique.models import (
+    Incident,
+    Logiciel,
+    Poste,
+    Reservation,
+    ResultatPing,
+    Session,
+    Usager,
+)
 from centre_numerique.storage import Stockage
 from tests.conftest import LUNDI_8H
 
@@ -252,3 +260,148 @@ def test_incidents_filtres_par_poste(stockage: Stockage) -> None:
         Incident(poste_id=poste_2.id, description="b", signale_le=LUNDI_8H)
     )
     assert stockage.lister_incidents(poste_id=poste_2.id) == [sur_poste_2]
+
+
+# --- Reservations (extension A) ---------------------------------------------------------------
+
+
+def test_reservations_ajout_et_chevauchement(stockage: Stockage) -> None:
+    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
+    usager = stockage.ajouter_usager(Usager(nom="Aminata", matricule="ETU001"))
+    assert poste.id is not None
+    assert usager.id is not None
+    fin = LUNDI_8H + timedelta(hours=2)
+    reservation = stockage.ajouter_reservation(
+        Reservation(poste_id=poste.id, usager_id=usager.id, debut=LUNDI_8H, fin=fin)
+    )
+    assert reservation.id is not None
+    assert stockage.obtenir_reservation(reservation.id) == reservation
+    assert stockage.lister_reservations(poste_id=poste.id) == [reservation]
+    assert stockage.reservations_chevauchant(
+        poste.id, LUNDI_8H + timedelta(minutes=30), fin - timedelta(minutes=30)
+    ) == [reservation]
+    assert stockage.reservations_chevauchant(poste.id, fin, fin + timedelta(hours=1)) == []
+    assert (
+        stockage.reservations_chevauchant(poste.id, LUNDI_8H - timedelta(hours=1), LUNDI_8H) == []
+    )
+
+
+def test_supprimer_reservation_et_introuvable(stockage: Stockage) -> None:
+    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
+    usager = stockage.ajouter_usager(Usager(nom="Aminata", matricule="ETU001"))
+    assert poste.id is not None
+    assert usager.id is not None
+    reservation = stockage.ajouter_reservation(
+        Reservation(
+            poste_id=poste.id,
+            usager_id=usager.id,
+            debut=LUNDI_8H,
+            fin=LUNDI_8H + timedelta(hours=1),
+        )
+    )
+    assert reservation.id is not None
+    stockage.supprimer_reservation(reservation.id)
+    with pytest.raises(ReservationIntrouvableError):
+        stockage.obtenir_reservation(reservation.id)
+    with pytest.raises(ReservationIntrouvableError):
+        stockage.supprimer_reservation(reservation.id)
+
+
+# --- Pings (extension B) ----------------------------------------------------------------------
+
+
+def test_pings_ordre_et_dernier_ping(stockage: Stockage) -> None:
+    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
+    assert poste.id is not None
+    premier = stockage.enregistrer_ping(
+        ResultatPing(poste_id=poste.id, instant=LUNDI_8H, joignable=True, latence_ms=12.5)
+    )
+    second = stockage.enregistrer_ping(
+        ResultatPing(
+            poste_id=poste.id,
+            instant=LUNDI_8H + timedelta(minutes=5),
+            joignable=False,
+        )
+    )
+    assert stockage.lister_pings(poste.id) == [premier, second]
+    assert stockage.dernier_ping(poste.id) == second
+
+
+def test_pings_filtre_par_poste_et_jamais_verifie(stockage: Stockage) -> None:
+    premier = stockage.ajouter_poste(Poste(nom="PC-01"))
+    second = stockage.ajouter_poste(Poste(nom="PC-02"))
+    assert premier.id is not None
+    assert second.id is not None
+    ping = stockage.enregistrer_ping(
+        ResultatPing(poste_id=premier.id, instant=LUNDI_8H, joignable=True, latence_ms=3.0)
+    )
+    assert stockage.lister_pings() == [ping]
+    assert stockage.lister_pings(second.id) == []
+    assert stockage.dernier_ping(second.id) is None
+
+
+# --- Inventaire (extension C) -----------------------------------------------------------------
+
+
+def test_logiciel_doublon_nom_version_sans_casse(stockage: Stockage) -> None:
+    stockage.ajouter_logiciel(Logiciel(nom="Python", version="3.14"))
+    with pytest.raises(DoublonError):
+        stockage.ajouter_logiciel(Logiciel(nom="python", version="3.14"))
+    stockage.ajouter_logiciel(Logiciel(nom="python", version="3.13"))
+
+
+def test_installer_et_desinstaller_sont_idempotents(stockage: Stockage) -> None:
+    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
+    logiciel = stockage.ajouter_logiciel(Logiciel(nom="Python", version="3.14"))
+    assert poste.id is not None
+    assert logiciel.id is not None
+    stockage.installer_logiciel(poste.id, logiciel.id)
+    stockage.installer_logiciel(poste.id, logiciel.id)
+    assert stockage.logiciels_du_poste(poste.id) == [logiciel]
+    stockage.desinstaller_logiciel(poste.id, logiciel.id)
+    stockage.desinstaller_logiciel(poste.id, logiciel.id)
+    assert stockage.logiciels_du_poste(poste.id) == []
+
+
+def test_inventaire_du_poste_et_postes_avec_logiciel(stockage: Stockage) -> None:
+    premier = stockage.ajouter_poste(Poste(nom="PC-01"))
+    second = stockage.ajouter_poste(Poste(nom="PC-02"))
+    logiciel_1 = stockage.ajouter_logiciel(Logiciel(nom="Python", version="3.14"))
+    logiciel_2 = stockage.ajouter_logiciel(Logiciel(nom="Vim", version="9.1"))
+    assert premier.id is not None
+    assert second.id is not None
+    assert logiciel_1.id is not None
+    assert logiciel_2.id is not None
+    stockage.installer_logiciel(premier.id, logiciel_1.id)
+    stockage.installer_logiciel(second.id, logiciel_1.id)
+    stockage.installer_logiciel(premier.id, logiciel_2.id)
+    assert stockage.logiciels_du_poste(premier.id) == [logiciel_1, logiciel_2]
+    assert stockage.postes_ayant_logiciel(logiciel_1.id) == [premier, second]
+
+
+def test_ids_inconnus_des_extensions(stockage: Stockage) -> None:
+    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
+    logiciel = stockage.ajouter_logiciel(Logiciel(nom="Python", version="3.14"))
+    assert poste.id is not None
+    assert logiciel.id is not None
+    with pytest.raises(ReservationIntrouvableError):
+        stockage.obtenir_reservation(999)
+    with pytest.raises(LogicielIntrouvableError):
+        stockage.obtenir_logiciel(999)
+    with pytest.raises(PosteIntrouvableError):
+        stockage.installer_logiciel(999, logiciel.id)
+    with pytest.raises(LogicielIntrouvableError):
+        stockage.installer_logiciel(poste.id, 999)
+
+
+def test_sessions_chevauchant_borne_haute_exclue(stockage: Stockage) -> None:
+    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
+    usager = stockage.ajouter_usager(Usager(nom="Aminata", matricule="ETU001"))
+    assert poste.id is not None
+    assert usager.id is not None
+    fin = LUNDI_8H + timedelta(hours=1)
+    stockage.ajouter_session(
+        Session(poste_id=poste.id, usager_id=usager.id, debut=LUNDI_8H, fin=fin)
+    )
+    assert stockage.sessions_chevauchant(fin, fin + timedelta(hours=1)) == []
+    assert stockage.sessions_chevauchant(LUNDI_8H - timedelta(hours=1), LUNDI_8H) == []
