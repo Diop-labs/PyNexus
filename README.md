@@ -24,7 +24,7 @@ poste, ping des postes, inventaire des logiciels. Toutes les données sont ficti
 git clone <adresse-du-depot>
 cd centre-numerique
 uv sync                              # installe Python 3.14 et les dépendances
-uv run centre-numerique-donnees      # fabrique les CSV d'essai dans donnees/        🚧
+uv run centre-numerique-donnees      # fabrique les CSV d'essai dans donnees/
 uv run centre-numerique              # lance le menu                                  🚧
 uv run centre-numerique-cloture      # tâche automatique du soir                      🚧
 uv run pytest --cov                  # tests et couverture
@@ -33,7 +33,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
 
 | Variable d'environnement | Valeurs | Rôle |
 |---|---|---|
-| `CENTRE_NUMERIQUE_BASE` | `memoire` (défaut), `sqlite` 🚧, `postgresql` 🚧 | choix du stockage |
+| `CENTRE_NUMERIQUE_BASE` | `memoire` (défaut), `sqlite`, `postgresql` | choix du stockage |
 | `CENTRE_NUMERIQUE_DSN` | chemin du fichier SQLite, ou adresse PostgreSQL | connexion |
 
 Options de la tâche automatique : 🚧 _(à documenter ici par A : arguments, journal, codes de retour)_.
@@ -50,7 +50,7 @@ Options de la tâche automatique : 🚧 _(à documenter ici par A : arguments, j
 | Statistiques et 2 graphiques | 🚧 (C) |
 | Tâche automatique du soir | 🚧 (A) |
 | Extension — réservation d'un poste | 🚧 (A) |
-| Extension — ping des postes (mode simulé hors ligne) | 🚧 (B) |
+| Extension — ping des postes (mode simulé hors ligne) | ✅ (B) |
 | Extension — inventaire des logiciels | 🚧 (C) |
 
 ## 4. Règles de gestion
