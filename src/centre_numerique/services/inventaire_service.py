@@ -12,38 +12,38 @@ class InventaireService:
         self._stockage = stockage
 
     def declarer_logiciel(self, nom: str, version: str) -> Logiciel:
-        """TODO (C) : enregistre un logiciel.
+        """Enregistre un logiciel.
 
         Raises:
             DonneesInvalidesError: nom ou version vides.
             DoublonError: ce couple (nom, version) existe deja.
         """
-        raise NotImplementedError
+        return self._stockage.ajouter_logiciel(Logiciel(nom=nom, version=version))
 
     def lister_logiciels(self) -> list[Logiciel]:
-        """TODO (C) : tous les logiciels connus."""
-        raise NotImplementedError
+        """Tous les logiciels connus."""
+        return self._stockage.lister_logiciels()
 
     def installer(self, poste_id: int, logiciel_id: int) -> None:
-        """TODO (C) : marque le logiciel comme installe sur le poste.
+        """Marque le logiciel comme installe sur le poste.
 
         Raises:
             PosteIntrouvableError, LogicielIntrouvableError
         """
-        raise NotImplementedError
+        self._stockage.installer_logiciel(poste_id, logiciel_id)
 
     def desinstaller(self, poste_id: int, logiciel_id: int) -> None:
-        """TODO (C) : retire le logiciel du poste.
+        """Retire le logiciel du poste.
 
         Raises:
             PosteIntrouvableError, LogicielIntrouvableError
         """
-        raise NotImplementedError
+        self._stockage.desinstaller_logiciel(poste_id, logiciel_id)
 
     def inventaire_du_poste(self, poste_id: int) -> list[Logiciel]:
-        """TODO (C) : logiciels installes sur ce poste. Raises: PosteIntrouvableError."""
-        raise NotImplementedError
+        """Logiciels installes sur ce poste. Raises: PosteIntrouvableError."""
+        return self._stockage.logiciels_du_poste(poste_id)
 
     def postes_avec_logiciel(self, logiciel_id: int) -> list[Poste]:
-        """TODO (C) : postes ou ce logiciel est installe. Raises: LogicielIntrouvableError."""
-        raise NotImplementedError
+        """Postes ou ce logiciel est installe. Raises: LogicielIntrouvableError."""
+        return self._stockage.postes_ayant_logiciel(logiciel_id)

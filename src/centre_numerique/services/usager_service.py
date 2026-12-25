@@ -1,5 +1,7 @@
 """Gestion des usagers. A ECRIRE PAR C. Signatures FIGEES."""
 
+from dataclasses import replace
+
 from centre_numerique.models import Usager
 from centre_numerique.storage import Stockage
 
@@ -12,26 +14,28 @@ class UsagerService:
         self._stockage = stockage
 
     def inscrire(self, nom: str, matricule: str) -> Usager:
-        """TODO (C) : inscrit un usager.
+        """Inscrit un usager.
 
         Raises:
             DonneesInvalidesError: nom vide ou matricule mal forme.
             DoublonError: ce matricule est deja utilise.
         """
-        raise NotImplementedError
+        return self._stockage.ajouter_usager(Usager(nom=nom, matricule=matricule))
 
     def lister_usagers(self) -> list[Usager]:
-        """TODO (C) : tous les usagers."""
-        raise NotImplementedError
+        """Tous les usagers."""
+        return self._stockage.lister_usagers()
 
     def rechercher_usagers(self, texte: str) -> list[Usager]:
-        """TODO (C) : usagers dont le nom ou le matricule contient `texte`."""
-        raise NotImplementedError
+        """Usagers dont le nom ou le matricule contient `texte`."""
+        return self._stockage.rechercher_usagers(texte)
 
     def modifier_nom(self, usager_id: int, nom: str) -> Usager:
-        """TODO (C) : change le nom d'un usager.
+        """Change le nom d'un usager.
 
         Raises:
             UsagerIntrouvableError, DonneesInvalidesError
         """
-        raise NotImplementedError
+        usager = replace(self._stockage.obtenir_usager(usager_id), nom=nom)
+        self._stockage.mettre_a_jour_usager(usager)
+        return usager

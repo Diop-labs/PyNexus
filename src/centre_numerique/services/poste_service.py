@@ -4,6 +4,8 @@ Regle appliquee ici : un poste en panne n'est pas attribuable (le controle d'att
 lui-meme est dans `SessionService.ouvrir_session`, qui lit le statut du poste).
 """
 
+from dataclasses import replace
+
 from centre_numerique.models import Incident, Poste
 from centre_numerique.storage import Stockage
 from centre_numerique.utils import Horloge, maintenant
@@ -18,32 +20,34 @@ class PosteService:
         self._horloge = horloge
 
     def ajouter_poste(self, nom: str) -> Poste:
-        """TODO (C) : ajoute un poste en service.
+        """Ajoute un poste en service.
 
         Raises:
             DonneesInvalidesError: nom vide ou trop long.
             DoublonError: un poste porte deja ce nom.
         """
-        raise NotImplementedError
+        return self._stockage.ajouter_poste(Poste(nom=nom))
 
     def lister_postes(self) -> list[Poste]:
-        """TODO (C) : tous les postes."""
-        raise NotImplementedError
+        """Tous les postes."""
+        return self._stockage.lister_postes()
 
     def rechercher_postes(self, texte: str) -> list[Poste]:
-        """TODO (C) : postes dont le nom contient `texte`."""
-        raise NotImplementedError
+        """Postes dont le nom contient `texte`."""
+        return self._stockage.rechercher_postes(texte)
 
     def renommer_poste(self, poste_id: int, nom: str) -> Poste:
-        """TODO (C) : change le nom d'un poste.
+        """Change le nom d'un poste.
 
         Raises:
             PosteIntrouvableError, DonneesInvalidesError, DoublonError
         """
-        raise NotImplementedError
+        poste = replace(self._stockage.obtenir_poste(poste_id), nom=nom)
+        self._stockage.mettre_a_jour_poste(poste)
+        return poste
 
     def declarer_panne(self, poste_id: int, description: str) -> Incident:
-        """TODO (C) : cree un incident ouvert et passe le poste en panne.
+        """Cree un incident ouvert et passe le poste en panne.
 
         Une session deja ouverte sur ce poste n'est pas interrompue ; le poste n'est
         simplement plus attribuable. Si la description est invalide, rien n'est modifie.
@@ -51,16 +55,29 @@ class PosteService:
         Raises:
             PosteIntrouvableError, DonneesInvalidesError
         """
-        raise NotImplementedError
+        poste = self._stockage.obtenir_poste(poste_id)
+        incident = Incident(poste_id=poste_id, description=description, signale_le=self._horloge())
+        poste.declarer_en_panne()
+        self._stockage.mettre_a_jour_poste(poste)
+        return self._stockage.ajouter_incident(incident)
 
     def resoudre_incident(self, incident_id: int) -> Incident:
-        """TODO (C) : resout l'incident ; remet le poste en service s'il n'a plus d'incident ouvert.
+        """Resout l'incident ; remet le poste en service s'il n'a plus d'incident ouvert.
 
         Raises:
             IncidentIntrouvableError, DonneesInvalidesError (incident deja resolu)
         """
-        raise NotImplementedError
+        incident = self._stockage.obtenir_incident(incident_id)
+        incident.resoudre(self._horloge())
+        self._stockage.mettre_a_jour_incident(incident)
+        if not self._stockage.lister_incidents(
+            non_resolus_seulement=True, poste_id=incident.poste_id
+        ):
+            poste = self._stockage.obtenir_poste(incident.poste_id)
+            poste.remettre_en_service()
+            self._stockage.mettre_a_jour_poste(poste)
+        return incident
 
     def incidents_non_resolus(self) -> list[Incident]:
-        """TODO (C) : incidents encore ouverts (pour le rapport du soir de A)."""
-        raise NotImplementedError
+        """Incidents encore ouverts (pour le rapport du soir de A)."""
+        return self._stockage.lister_incidents(non_resolus_seulement=True)
