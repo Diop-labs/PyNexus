@@ -1,0 +1,49 @@
+classDiagram
+    direction TB
+    class Stockage {
+        <<abstract>>
+        +ajouter_poste() +ajouter_usager() +ajouter_session()
+        +sessions_chevauchant() +ajouter_reservation()
+        +enregistrer_ping() +ajouter_logiciel() ...
+    }
+    class StockageMemoire
+    class StockageSqlite
+    class StockagePostgresql
+    class SessionService {
+        +ouvrir_session(poste_id, usager_id)
+        +cloturer_session(session_id)
+        +cloturer_sessions_oubliees()
+        +temps_utilise_cette_semaine(usager_id)
+        +sessions_ouvertes()
+    }
+    class PosteService {
+        +ajouter_poste(nom)
+        +renommer_poste() +definir_adresse()
+        +declarer_panne() +resoudre_incident()
+    }
+    class UsagerService {
+        +inscrire(nom, matricule)
+        +modifier_nom() +rechercher_usagers()
+    }
+    class ReservationService {
+        +reserver(poste_id, usager_id, debut, fin)
+        +annuler(reservation_id)
+        +reservations_du_poste(poste_id)
+    }
+    class PingService {
+        +verifier_poste() +verifier_tous()
+        +postes_injoignables()
+    }
+    class InventaireService {
+        +declarer_logiciel() +installer()
+        +desinstaller() +inventaire_du_poste()
+    }
+    Stockage <|-- StockageMemoire
+    Stockage <|-- StockageSqlite
+    Stockage <|-- StockagePostgresql
+    SessionService --> Stockage
+    PosteService --> Stockage
+    UsagerService --> Stockage
+    ReservationService --> Stockage
+    PingService --> Stockage
+    InventaireService --> Stockage

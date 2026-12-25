@@ -1,6 +1,6 @@
 # Conception
 
-> Squelette v3 : à mettre à jour avant de poser le tag `v1.0`, pour décrire le projet **tel qu'il est**.
+> Version 1.0. Schémas complémentaires (classes, services, couches, séquence) : [docs/diagrammes.md](docs/diagrammes.md).
 
 ## 1. Diagramme de classes
 
@@ -117,11 +117,21 @@ CREATE TABLE installations (
 );
 ```
 
-Notes pour B : activer `PRAGMA foreign_keys = ON` à chaque connexion SQLite ; dates stockées au
+Notes d'implémentation (SQLite) : `PRAGMA foreign_keys = ON` est activé à chaque connexion ; dates stockées au
 format `YYYY-MM-DD HH:MM:SS` (le tri alphabétique est alors le tri chronologique) ; sous PostgreSQL,
 remplacer `COLLATE NOCASE` par un index unique sur `lower(nom)` et le texte des dates par `TIMESTAMP`.
 
 ## 3. Les choix les plus discutables
+
+**L'adresse d'un poste se règle par `PosteService.definir_adresse`.** `ajouter_poste(nom)` garde sa
+signature figée ; l'adresse (nécessaire au ping) s'ajoute ensuite, ou vient de la colonne
+`adresse` de l'import CSV. Elle est validée (lettres, chiffres, `.`, `:`, `_`, `-`, pas de tiret
+initial) : c'est la première défense contre l'injection d'options dans la commande `ping`, la
+seconde est dans `ping_systeme` (liste d'arguments, jamais de texte concaténé).
+
+**Le menu efface l'écran, mais seulement dans un vrai terminal.** `effacer_ecran` et
+`attendre_entree` testent `isatty()` : les tests automatiques ne voient aucun code ANSI et ne
+bloquent jamais.
 
 **Un contrat `Stockage` abstrait, figé dès le départ.** Les services ne savent pas si les données
 sont en mémoire, SQLite ou PostgreSQL, et chacun des trois membres code contre le même contrat sans
