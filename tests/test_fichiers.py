@@ -1,9 +1,4 @@
-"""Tests d'import/export CSV et JSON (A).
-
-Les importeurs prennent les services de C ; en attendant qu'ils soient ecrits, ces faux
-services (memes methodes, validation minimale) permettent de tester le code de A seul.
-Une fois C fusionne, on peut les remplacer par `UsagerService` / `PosteService`.
-"""
+"""Tests d'import/export CSV et JSON (A), avec les vrais services de C."""
 
 import csv
 import json
@@ -19,35 +14,9 @@ from centre_numerique.fichiers import (
     importer_postes,
     importer_usagers,
 )
-from centre_numerique.models import Incident, Poste, Session, Usager
+from centre_numerique.models import Session
 from centre_numerique.services import PosteService, UsagerService
 from centre_numerique.storage import Stockage
-
-
-class UsagerFaux(UsagerService):
-    """Faux service : refuse nom vide et matricule trop court ; le doublon vient du stockage."""
-
-    def inscrire(self, nom: str, matricule: str) -> Usager:
-        if not nom.strip() or len(matricule) < 3:
-            raise DonneesInvalidesError("Nom ou matricule invalide.")
-        return self._stockage.ajouter_usager(Usager(nom=nom, matricule=matricule))
-
-
-class PosteFaux(PosteService):
-    """Faux service : refuse un nom vide ; le doublon vient du stockage."""
-
-    def ajouter_poste(self, nom: str) -> Poste:
-        if not nom.strip():
-            raise DonneesInvalidesError("Nom vide.")
-        return self._stockage.ajouter_poste(Poste(nom=nom))
-
-    def declarer_panne(self, poste_id: int, description: str) -> Incident:
-        poste = self._stockage.obtenir_poste(poste_id)
-        poste.declarer_en_panne()
-        self._stockage.mettre_a_jour_poste(poste)
-        return self._stockage.ajouter_incident(
-            Incident(poste_id=poste_id, description=description, signale_le=datetime(2026, 1, 1))
-        )
 
 
 def _ecrire(chemin: Path, texte: str) -> Path:
@@ -62,7 +31,7 @@ def test_import_usagers_ecarte_les_lignes_fautives_avec_leur_numero(
         tmp_path / "usagers.csv",
         "matricule,nom\nU001,Awa\nU001,Doublon\n,Sans matricule\nU003,\nU004,Moussa\n",
     )
-    rapport = importer_usagers(fichier, UsagerFaux(stockage))
+    rapport = importer_usagers(fichier, UsagerService(stockage))
     assert rapport.importees == 2
     assert [numero for numero, _ in rapport.rejets] == [3, 4, 5]
     assert len(stockage.lister_usagers()) == 2
@@ -70,7 +39,7 @@ def test_import_usagers_ecarte_les_lignes_fautives_avec_leur_numero(
 
 def test_import_usagers_ligne_incomplete_rejetee(stockage: Stockage, tmp_path: Path) -> None:
     fichier = _ecrire(tmp_path / "usagers.csv", "matricule,nom\nU001\nU002,Awa,en trop\nU003,Ok\n")
-    rapport = importer_usagers(fichier, UsagerFaux(stockage))
+    rapport = importer_usagers(fichier, UsagerService(stockage))
     assert rapport.importees == 1
     assert [numero for numero, _ in rapport.rejets] == [2, 3]
 
@@ -78,9 +47,9 @@ def test_import_usagers_ligne_incomplete_rejetee(stockage: Stockage, tmp_path: P
 def test_en_tetes_incorrectes_ou_fichier_absent(stockage: Stockage, tmp_path: Path) -> None:
     fichier = _ecrire(tmp_path / "usagers.csv", "nom,prenom\nAwa,X\n")
     with pytest.raises(DonneesInvalidesError):
-        importer_usagers(fichier, UsagerFaux(stockage))
+        importer_usagers(fichier, UsagerService(stockage))
     with pytest.raises(DonneesInvalidesError):
-        importer_postes(tmp_path / "absent.csv", PosteFaux(stockage))
+        importer_postes(tmp_path / "absent.csv", PosteService(stockage))
 
 
 def test_import_postes_statut_inconnu_et_doublon_rejetes(
@@ -91,11 +60,27 @@ def test_import_postes_statut_inconnu_et_doublon_rejetes(
         "nom,statut,adresse\nPC-01,en_service,10.0.0.1\nPC-02,casse,\npc-01,en_service,\n"
         "PC-03,en_panne,\n",
     )
-    rapport = importer_postes(fichier, PosteFaux(stockage))
+    rapport = importer_postes(fichier, PosteService(stockage))
     assert rapport.importees == 2
     assert [numero for numero, _ in rapport.rejets] == [3, 4]
     assert [p.nom for p in stockage.lister_postes() if p.est_en_panne] == ["PC-03"]
     assert len(stockage.lister_incidents(non_resolus_seulement=True)) == 1
+    adresses = {p.nom: p.adresse for p in stockage.lister_postes()}
+    assert adresses["PC-01"] == "10.0.0.1"
+    assert adresses["PC-03"] is None
+
+
+def test_import_postes_adresse_invalide_rejette_la_ligne(
+    stockage: Stockage, tmp_path: Path
+) -> None:
+    fichier = _ecrire(
+        tmp_path / "postes.csv",
+        "nom,statut,adresse\nPC-01,en_service,-oProxy\nPC-02,en_service,10.0.0.2\n",
+    )
+    rapport = importer_postes(fichier, PosteService(stockage))
+    assert rapport.importees == 1
+    assert [numero for numero, _ in rapport.rejets] == [2]
+    assert [p.nom for p in stockage.lister_postes()] == ["PC-02"]
 
 
 def test_export_sessions_csv_relu(tmp_path: Path) -> None:

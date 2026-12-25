@@ -21,6 +21,7 @@ from centre_numerique.exceptions import DonneesInvalidesError, DoublonError
 from centre_numerique.models import Session
 from centre_numerique.models.enums import StatutPoste
 from centre_numerique.services import PosteService, UsagerService
+from centre_numerique.services.poste_service import valider_adresse
 
 FORMAT_DATE = "%Y-%m-%d %H:%M"
 
@@ -75,7 +76,8 @@ def importer_usagers(chemin: Path, service: UsagerService) -> RapportImport:
 def importer_postes(chemin: Path, service: PosteService) -> RapportImport:
     """Importe `postes.csv`. Nom en double, vide ou statut inconnu : ligne rejetee.
 
-    La colonne `adresse` est lue mais ignoree : `PosteService.ajouter_poste` n'en prend pas.
+    La colonne `adresse` (facultative) donne au poste son adresse de ping ; une adresse
+    invalide fait rejeter la ligne.
     Un poste importe `en_panne` recoit un incident ouvert "Importe en panne".
 
     Raises:
@@ -88,7 +90,10 @@ def importer_postes(chemin: Path, service: PosteService) -> RapportImport:
             continue
         try:
             statut = StatutPoste(ligne["statut"].strip())
+            adresse = valider_adresse(ligne.get("adresse"))
             poste = service.ajouter_poste(ligne["nom"])
+            if adresse and poste.id is not None:
+                service.definir_adresse(poste.id, adresse)
             if statut is StatutPoste.EN_PANNE and poste.id is not None:
                 service.declarer_panne(poste.id, "Importe en panne")
         except ValueError:

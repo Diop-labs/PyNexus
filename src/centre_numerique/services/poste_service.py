@@ -4,11 +4,29 @@ Regle appliquee ici : un poste en panne n'est pas attribuable (le controle d'att
 lui-meme est dans `SessionService.ouvrir_session`, qui lit le statut du poste).
 """
 
+import re
 from dataclasses import replace
 
+from centre_numerique.exceptions import DonneesInvalidesError
 from centre_numerique.models import Incident, Poste
 from centre_numerique.storage import Stockage
 from centre_numerique.utils import Horloge, maintenant
+
+_ADRESSE_VALIDE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,252}")
+
+
+def valider_adresse(adresse: str | None) -> str | None:
+    """Nettoie une adresse de poste (IP ou nom d'hote) ; None si vide.
+
+    Raises:
+        DonneesInvalidesError: espace, caractere interdit ou tiret initial.
+    """
+    propre = adresse.strip() if adresse else None
+    if propre and _ADRESSE_VALIDE.fullmatch(propre) is None:
+        raise DonneesInvalidesError(
+            "Adresse invalide : lettres, chiffres, '.', ':', '_' et '-' (pas au debut)."
+        )
+    return propre or None
 
 
 class PosteService:
@@ -43,6 +61,17 @@ class PosteService:
             PosteIntrouvableError, DonneesInvalidesError, DoublonError
         """
         poste = replace(self._stockage.obtenir_poste(poste_id), nom=nom)
+        self._stockage.mettre_a_jour_poste(poste)
+        return poste
+
+    def definir_adresse(self, poste_id: int, adresse: str | None) -> Poste:
+        """Donne au poste une adresse (IP ou nom d'hote) pour le ping ; None ou vide l'efface.
+
+        Raises:
+            PosteIntrouvableError
+            DonneesInvalidesError: adresse avec espace, caractere interdit ou tiret initial.
+        """
+        poste = replace(self._stockage.obtenir_poste(poste_id), adresse=valider_adresse(adresse))
         self._stockage.mettre_a_jour_poste(poste)
         return poste
 
