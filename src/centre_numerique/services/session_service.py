@@ -1,4 +1,4 @@
-"""Regles de gestion des sessions. A ECRIRE PAR A. Signatures FIGEES.
+"""Regles de gestion des sessions. Proprietaire : A.
 
 Decisions du groupe :
 - la duree maximale est portee par `Session` (le modele refuse > 2 h) ;
@@ -10,9 +10,17 @@ Decisions du groupe :
 
 from datetime import timedelta
 
+from centre_numerique.config import DUREE_MAX_SESSION, QUOTA_HEBDO
+from centre_numerique.exceptions import (
+    PosteEnPanneError,
+    PosteOccupeError,
+    QuotaDepasseError,
+    SessionDejaClotureeError,
+    UsagerDejaConnecteError,
+)
 from centre_numerique.models import Session
 from centre_numerique.storage import Stockage
-from centre_numerique.utils import Horloge, maintenant
+from centre_numerique.utils import Horloge, debut_de_semaine, maintenant
 
 
 class SessionService:
@@ -24,7 +32,7 @@ class SessionService:
         self._horloge = horloge
 
     def ouvrir_session(self, poste_id: int, usager_id: int) -> Session:
-        """TODO (A) : ouvre une session maintenant. Controles dans cet ordre.
+        """Ouvre une session maintenant. Controles dans cet ordre.
 
         Raises:
             PosteIntrouvableError, UsagerIntrouvableError
@@ -33,29 +41,57 @@ class SessionService:
             UsagerDejaConnecteError: l'usager a deja une session ouverte.
             QuotaDepasseError: le temps de la semaine atteint deja QUOTA_HEBDO.
         """
-        raise NotImplementedError
+        poste = self._stockage.obtenir_poste(poste_id)
+        self._stockage.obtenir_usager(usager_id)
+        if poste.est_en_panne:
+            raise PosteEnPanneError(f"Le poste {poste.nom} est en panne.")
+        if self._stockage.session_ouverte_du_poste(poste_id) is not None:
+            raise PosteOccupeError(f"Le poste {poste.nom} est deja occupe.")
+        if self._stockage.session_ouverte_de_usager(usager_id) is not None:
+            raise UsagerDejaConnecteError("Cet usager a deja une session ouverte.")
+        if self.temps_utilise_cette_semaine(usager_id) >= QUOTA_HEBDO:
+            raise QuotaDepasseError("Le quota hebdomadaire de 10 heures est atteint.")
+        session = Session(poste_id=poste_id, usager_id=usager_id, debut=self._horloge())
+        return self._stockage.ajouter_session(session)
 
     def cloturer_session(self, session_id: int) -> Session:
-        """TODO (A) : cloture la session maintenant ; fin plafonnee a debut + DUREE_MAX_SESSION.
+        """Cloture la session maintenant ; fin plafonnee a debut + DUREE_MAX_SESSION.
 
         Raises:
             SessionIntrouvableError, SessionDejaClotureeError
         """
-        raise NotImplementedError
+        session = self._stockage.obtenir_session(session_id)
+        if not session.est_ouverte:
+            raise SessionDejaClotureeError("Cette session est deja terminee.")
+        session.cloturer(min(self._horloge(), session.debut + DUREE_MAX_SESSION))
+        self._stockage.mettre_a_jour_session(session)
+        return session
 
     def cloturer_sessions_oubliees(self) -> list[Session]:
-        """TODO (A) : cloture toutes les sessions encore ouvertes (tache du soir).
+        """Cloture toutes les sessions encore ouvertes (tache du soir).
 
         Renvoie les sessions cloturees.
         """
-        raise NotImplementedError
+        cloturees: list[Session] = []
+        for ouverte in self._stockage.sessions_ouvertes():
+            if ouverte.id is not None:
+                cloturees.append(self.cloturer_session(ouverte.id))
+        return cloturees
 
     def temps_utilise_cette_semaine(self, usager_id: int) -> timedelta:
-        """TODO (A) : temps cumule de l'usager depuis lundi 00:00, sessions ouvertes comprises.
+        """Temps cumule de l'usager depuis lundi 00:00, sessions ouvertes comprises.
 
         Une session qui chevauche lundi 00:00 ne compte que pour sa part dans la semaine.
         """
-        raise NotImplementedError
+        maintenant_ = self._horloge()
+        lundi = debut_de_semaine(maintenant_)
+        lundi_suivant = lundi + timedelta(days=7)
+        total = timedelta(0)
+        for session in self._stockage.sessions_chevauchant(lundi, lundi_suivant, usager_id):
+            fin = session.fin if session.fin is not None else maintenant_
+            part = min(fin, lundi_suivant) - max(session.debut, lundi)
+            total += max(part, timedelta(0))
+        return total
 
     def sessions_ouvertes(self) -> list[Session]:
         """Sessions actuellement ouvertes."""

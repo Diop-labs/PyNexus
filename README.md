@@ -4,10 +4,9 @@ Projet intégrateur de Programmation Python (Université Islamique du Niger, Bac
 
 **Membres du groupe :** A — wraith_c · B — Vatra · C — Sidi
 
-> **État du dépôt** : squelette v3. Les contrats entre les trois parties sont figés ; le code de
-> chaque partie reste à écrire. **Lire d'abord [`TACHES_PAR_MEMBRE.txt`](TACHES_PAR_MEMBRE.txt).**
-> Ce README décrit le projet tel qu'il est : les éléments marqués 🚧 restent à faire, et chacun
-> met à jour les lignes de sa part (retirer le 🚧 quand c'est fini).
+> **État du dépôt** : version 1.0. Toutes les fonctions du cahier des charges et les trois
+> extensions sont réalisées. Décisions de conception : [CONCEPTION.md](CONCEPTION.md) ; schémas :
+> [`docs/diagrammes.md`](docs/diagrammes.md).
 
 ## 1. Le service géré
 
@@ -24,43 +23,71 @@ poste, ping des postes, inventaire des logiciels. Toutes les données sont ficti
 git clone <adresse-du-depot>
 cd centre-numerique
 uv sync                              # installe Python 3.14 et les dépendances
-uv run centre-numerique-donnees      # fabrique les CSV d'essai dans donnees/        🚧
-uv run centre-numerique              # lance le menu                                  🚧
-uv run centre-numerique-cloture      # tâche automatique du soir                      🚧
-uv run pytest --cov                  # tests et couverture
+uv run centre-numerique-donnees      # fabrique les CSV d'essai dans donnees/
+uv run centre-numerique              # lance le menu (stockage en mémoire par défaut)
+uv run centre-numerique-cloture      # tâche automatique du soir
+uv run pytest --cov                  # tests et couverture (80 % minimum exigé)
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```
 
 | Variable d'environnement | Valeurs | Rôle |
 |---|---|---|
-| `CENTRE_NUMERIQUE_BASE` | `memoire` (défaut), `sqlite` 🚧, `postgresql` 🚧 | choix du stockage |
+| `CENTRE_NUMERIQUE_BASE` | `memoire` (défaut), `sqlite`, `postgresql` | choix du stockage |
 | `CENTRE_NUMERIQUE_DSN` | chemin du fichier SQLite, ou adresse PostgreSQL | connexion |
+| `CENTRE_NUMERIQUE_PING` | `reel` (vrai `ping` du système) ; sinon ping simulé | mode du ping |
 
-Options de la tâche automatique : 🚧 _(à documenter ici par A : arguments, journal, codes de retour)_.
+Exemple avec une base qui survit entre deux lancements :
+
+```bash
+export CENTRE_NUMERIQUE_BASE=sqlite
+export CENTRE_NUMERIQUE_DSN=donnees/centre.db
+uv run centre-numerique
+```
+
+Le menu efface l'écran à chaque changement de menu et attend une touche après chaque action
+(il faut un terminal moderne : Windows Terminal, PowerShell, ou tout terminal Linux/macOS).
+Pour essayer l'import : `uv run centre-numerique-donnees`, puis menu 9 → importer
+`donnees/usagers.csv` et `donnees/postes.csv`. Les exports vont dans `exports/`.
+
+**Tâche automatique du soir** (`uv run centre-numerique-cloture`) : clôture les sessions
+oubliées (fin plafonnée à début + 2 h) et écrit `rapport-AAAA-MM-JJ.txt`.
+
+| Option | Effet |
+|---|---|
+| `--sortie DOSSIER` | dossier du rapport (défaut `rapports/`) |
+| `--verbeux` | journal détaillé |
+| `--a-blanc` | simule : affiche le bilan sans rien modifier ni écrire |
+
+Codes de retour : `0` succès, `1` erreur d'exécution, `2` mauvais argument ou mauvaise
+configuration. Elle lit la même variable `CENTRE_NUMERIQUE_BASE` : elle n'a de sens qu'avec une
+base persistante (`sqlite` ou `postgresql`).
+
+Tests PostgreSQL : sautés tant que `CENTRE_NUMERIQUE_DSN` est absente ; pour les lancer,
+exporter une chaîne de connexion vers une base **jetable** (les tables y sont supprimées).
 
 ## 3. Fonctions
 
 | Fonction | État |
 |---|---|
-| Postes : ajouter, lister, rechercher, renommer | 🚧 (C) |
-| Usagers : inscrire, lister, rechercher, modifier | 🚧 (C) |
-| Sessions : ouvrir, clôturer, lister les ouvertes | 🚧 (A) |
-| Pannes : déclarer, résoudre, lister les incidents ouverts | 🚧 (C) |
-| Import CSV (lignes fautives signalées), export CSV / JSON | 🚧 (A) |
-| Statistiques et 2 graphiques | 🚧 (C) |
-| Tâche automatique du soir | 🚧 (A) |
-| Extension — réservation d'un poste | 🚧 (A) |
-| Extension — ping des postes (mode simulé hors ligne) | 🚧 (B) |
-| Extension — inventaire des logiciels | 🚧 (C) |
+| Postes : ajouter, lister, rechercher, renommer | ✅ (C) |
+| Usagers : inscrire, lister, rechercher, modifier | ✅ (C) |
+| Sessions : ouvrir, clôturer, lister les ouvertes | ✅ (A) |
+| Pannes : déclarer, résoudre, lister les incidents ouverts | ✅ (C) |
+| Import CSV (lignes fautives signalées), export CSV / JSON | ✅ (A) |
+| Statistiques et 2 graphiques | ✅ (C) |
+| Tâche automatique du soir | ✅ (A) |
+| Extension — réservation d'un poste | ✅ (A) |
+| Extension — ping des postes (mode simulé hors ligne) | ✅ (B) |
+| Extension — inventaire des logiciels | ✅ (C) |
 
 ## 4. Règles de gestion
 
-1. Un poste n'a qu'une session ouverte à la fois. _(`PosteOccupeError`)_ 🚧
-2. Un usager n'a qu'une session ouverte à la fois. _(`UsagerDejaConnecteError`)_ 🚧
-3. Un poste déclaré en panne ne peut pas être attribué. _(`PosteEnPanneError`)_ 🚧
-4. Une session ne dépasse pas 2 heures. _(`DureeMaxDepasseeError`)_ 🚧
+1. Un poste n'a qu'une session ouverte à la fois. _(`PosteOccupeError`)_
+2. Un usager n'a qu'une session ouverte à la fois. _(`UsagerDejaConnecteError`)_
+3. Un poste déclaré en panne ne peut pas être attribué. _(`PosteEnPanneError`)_
+4. Une session ne dépasse pas 2 heures. _(`DureeMaxDepasseeError`)_
 5. Un usager ne dépasse pas 10 heures par semaine (lundi 00:00 → lundi suivant), sessions
-   ouvertes comprises. _(`QuotaDepasseError`)_ 🚧
+   ouvertes comprises. _(`QuotaDepasseError`)_
 
 ## 5. Organisation du code
 
@@ -82,16 +109,24 @@ Schéma de base et choix de conception : [CONCEPTION.md](CONCEPTION.md).
 ## 6. Tests
 
 `uv run pytest --cov`. Les tests n'utilisent que des fichiers et bases temporaires.
-🚧 _Nombre de tests et couverture finale à indiquer ici avant le tag._
+333 tests s'exécutent sans configuration (plus de 430 avec PostgreSQL : les tests de contrat tournent sur
+chaque stockage). La couverture dépasse le minimum de 80 % imposé par `fail_under` dans
+`pyproject.toml` (valeur exacte : `uv run pytest --cov`).
 
 ## 7. Répartition du travail
 
 | Membre | Responsabilités |
 |---|---|
 | **A** wraith_c | `Session`, `SessionService`, tâche de clôture, import/export, extension réservation |
-| **B** Vatra | SQLite, PostgreSQL, données d'essai, extension ping |
+| **B** Vatra | SQLite, PostgreSQL, données d'essai (`demo.py`), extension ping |
 | **C** Sidi | modèles `Poste`/`Usager`/`Incident`, services annexes, statistiques, menu, extension inventaire |
 
 ## 8. Limites connues et extensions
 
-🚧 _À remplir à la fin : ce qui ne marche pas, ce qui pourrait être ajouté._
+- Le ping réel dépend de la commande `ping` du système et d'un réseau ; la démo utilise le ping
+  simulé (déterministe).
+- Le menu est en mode texte : l'effacement d'écran suppose un terminal qui comprend les codes ANSI.
+- Les réservations ne déclenchent pas d'ouverture automatique de session.
+- La tâche du soir est lancée à la main ou par un planificateur du système (cron, planificateur
+  de tâches Windows) ; le projet ne l'installe pas.
+- Pistes : authentification des usagers, interface web, import des sessions et des incidents.

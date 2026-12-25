@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from centre_numerique.exceptions import DonneesInvalidesError
+from centre_numerique.models._validation import exiger_enum, exiger_identifiant, exiger_texte
 from centre_numerique.models.enums import StatutPoste
 
 
@@ -18,10 +20,15 @@ class Poste:
     id: int | None = None
 
     def __post_init__(self) -> None:
-        """TODO (C) : refuser un nom vide ou trop long (50), un statut inconnu, un id <= 0.
-
-        Nettoyer le nom (`strip`). Lever `DonneesInvalidesError`. Aide : `models/_validation.py`.
-        """
+        """Nettoie les textes et valide le statut et l'identifiant."""
+        self.nom = exiger_texte(self.nom, "Le nom du poste", 50)
+        self.statut = exiger_enum(self.statut, StatutPoste, "Statut de poste")
+        if self.adresse is not None:
+            if not isinstance(self.adresse, str):
+                raise DonneesInvalidesError("L'adresse du poste doit etre un texte.")
+            self.adresse = self.adresse.strip() or None
+        if self.id is not None:
+            exiger_identifiant(self.id, "L'identifiant du poste")
 
     @property
     def est_en_panne(self) -> bool:

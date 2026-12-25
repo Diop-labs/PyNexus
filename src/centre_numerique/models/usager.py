@@ -2,6 +2,12 @@
 
 from dataclasses import dataclass
 
+from centre_numerique.models._validation import (
+    exiger_identifiant,
+    exiger_matricule,
+    exiger_texte,
+)
+
 
 @dataclass
 class Usager:
@@ -12,8 +18,8 @@ class Usager:
     id: int | None = None
 
     def __post_init__(self) -> None:
-        """TODO (C) : refuser un nom vide, un matricule mal forme, un id <= 0.
-
-        Matricule : 3 a 20 caracteres parmi A-Z, 0-9 et tiret, mis en majuscules.
-        Lever `DonneesInvalidesError`.
-        """
+        """Nettoie les textes, normalise le matricule et valide l'identifiant."""
+        self.nom = exiger_texte(self.nom, "Le nom de l'usager")
+        self.matricule = exiger_matricule(self.matricule)
+        if self.id is not None:
+            exiger_identifiant(self.id, "L'identifiant de l'usager")

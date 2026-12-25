@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from centre_numerique.models._validation import exiger_identifiant, exiger_texte
+
 
 @dataclass
 class Logiciel:
@@ -12,7 +14,8 @@ class Logiciel:
     id: int | None = None
 
     def __post_init__(self) -> None:
-        """TODO (C) : refuser un nom ou une version vides, un id <= 0.
-
-        Nettoyer les textes (`strip`). Lever `DonneesInvalidesError`.
-        """
+        """Nettoie le nom et la version, puis valide l'identifiant."""
+        self.nom = exiger_texte(self.nom, "Le nom du logiciel")
+        self.version = exiger_texte(self.version, "La version du logiciel")
+        if self.id is not None:
+            exiger_identifiant(self.id, "L'identifiant du logiciel")

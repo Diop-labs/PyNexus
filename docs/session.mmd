@@ -1,0 +1,15 @@
+sequenceDiagram
+    actor U as Agent du centre
+    participant M as main (menu)
+    participant S as SessionService
+    participant D as Stockage
+    U->>M: 3 - Sessions, 2 - Ouvrir (poste, usager)
+    M->>S: ouvrir_session(poste_id, usager_id)
+    S->>D: obtenir_poste / obtenir_usager
+    S->>S: poste en panne ? poste occupé ? usager déjà connecté ?
+    S->>D: sessions_chevauchant(lundi 00:00, lundi suivant, usager)
+    S->>S: quota de 10 h dépassé ?
+    S->>D: ajouter_session(Session)
+    S-->>M: Session ouverte
+    M-->>U: Session ouverte (id N).
+    Note over S,M: toute règle violée lève une CentreNumeriqueError, affichée sans trace d'appels

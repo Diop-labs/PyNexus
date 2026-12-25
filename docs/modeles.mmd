@@ -1,0 +1,69 @@
+classDiagram
+    direction TB
+    class Poste {
+        +int id
+        +str nom
+        +StatutPoste statut
+        +str adresse
+                +declarer_en_panne()
+        +remettre_en_service()
+    }
+    class Usager {
+        +int id
+        +str nom
+        +str matricule
+    }
+    class Session {
+        +int id
+        +int poste_id
+        +int usager_id
+        +datetime debut
+        +datetime fin
+        +cloturer(fin)
+    }
+    class Incident {
+        +int id
+        +int poste_id
+        +str description
+        +datetime signale_le
+        +datetime resolu_le
+        +StatutIncident statut
+    }
+    class Reservation {
+        +int id
+        +int poste_id
+        +int usager_id
+        +datetime debut
+        +datetime fin
+    }
+    class ResultatPing {
+        +int id
+        +int poste_id
+        +datetime instant
+        +bool joignable
+        +float latence_ms
+    }
+    class Logiciel {
+        +int id
+        +str nom
+        +str version
+    }
+    class StatutPoste {
+        <<enumeration>>
+        EN_SERVICE
+        EN_PANNE
+    }
+    class StatutIncident {
+        <<enumeration>>
+        OUVERT
+        RESOLU
+    }
+    Poste --> StatutPoste
+    Incident --> StatutIncident
+    Session ..> Poste
+    Session ..> Usager
+    Reservation ..> Poste
+    Reservation ..> Usager
+    Incident ..> Poste
+    ResultatPing ..> Poste
+    Logiciel "*" -- "*" Poste : installé sur
