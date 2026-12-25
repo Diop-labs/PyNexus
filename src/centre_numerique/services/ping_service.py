@@ -28,8 +28,8 @@ def ping_systeme(adresse: str) -> float | None:
     Ne leve jamais d'exception pour un poste injoignable : renvoie None.
     """
     executable = shutil.which("ping")
-    if executable is None:
-        return None
+    if executable is None or not adresse or adresse != adresse.strip() or adresse.startswith("-"):
+        return None  # pas de commande lancee pour une adresse vide ou qui ressemble a une option
     if platform.system() == "Windows":
         commande = [executable, "-n", "1", "-w", "1000", adresse]
     else:
