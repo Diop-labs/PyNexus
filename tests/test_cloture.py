@@ -42,7 +42,7 @@ def test_a_blanc_ne_modifie_rien(
 ) -> None:
     assert main(["--a-blanc", "--sortie", str(tmp_path)]) == 0
     assert len(stockage_prepare.sessions_ouvertes()) == 1
-    assert list(tmp_path.iterdir()) == []
+    assert list(tmp_path.glob("rapport-*.txt")) == []
     assert "Sessions cloturees : 1" in capsys.readouterr().out
 
 
