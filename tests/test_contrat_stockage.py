@@ -1,11 +1,9 @@
 """Tests du CONTRAT `Stockage` : ils tournent sur chaque implementation listee dans conftest.
 
-FOURNI : les 19 tests du contrat de base ci-dessous (ne pas les supprimer).
-A ECRIRE PAR B (objectif : au moins 8 tests de plus) :
-- ajouter "sqlite" (puis "postgresql") aux params de la fixture `stockage` de conftest.py
-- tests du contrat des extensions : reservations (chevauchement, suppression),
-  pings (dernier_ping, ordre), inventaire (doublon nom/version, install idempotente,
-  postes_ayant_logiciel, ids inconnus)
+Contient les 19 tests du contrat de base, puis les tests des extensions ecrits par B :
+reservations (chevauchement, suppression), pings (dernier_ping, ordre, filtre),
+inventaire (doublon nom/version, install idempotente, postes_ayant_logiciel, ids inconnus)
+et les bornes de `sessions_chevauchant`.
 """
 
 from datetime import timedelta
@@ -15,11 +13,21 @@ import pytest
 from centre_numerique.exceptions import (
     DoublonError,
     IncidentIntrouvableError,
+    LogicielIntrouvableError,
     PosteIntrouvableError,
+    ReservationIntrouvableError,
     SessionIntrouvableError,
     UsagerIntrouvableError,
 )
-from centre_numerique.models import Incident, Poste, Session, Usager
+from centre_numerique.models import (
+    Incident,
+    Logiciel,
+    Poste,
+    Reservation,
+    ResultatPing,
+    Session,
+    Usager,
+)
 from centre_numerique.storage import Stockage
 from tests.conftest import LUNDI_8H
 
@@ -136,23 +144,52 @@ def test_sessions_ouvertes_par_poste_et_par_usager(stockage: Stockage) -> None:
 
 
 def test_sessions_triees_par_debut(stockage: Stockage) -> None:
-    stockage.ajouter_session(Session(poste_id=1, usager_id=1, debut=LUNDI_8H + timedelta(hours=1)))
-    stockage.ajouter_session(Session(poste_id=2, usager_id=2, debut=LUNDI_8H))
-    assert [s.poste_id for s in stockage.lister_sessions()] == [2, 1]
+    poste_1 = stockage.ajouter_poste(Poste(nom="PC-01"))
+    poste_2 = stockage.ajouter_poste(Poste(nom="PC-02"))
+    usager_1 = stockage.ajouter_usager(Usager(nom="Aminata", matricule="ETU001"))
+    usager_2 = stockage.ajouter_usager(Usager(nom="Ibrahim", matricule="ETU002"))
+    assert poste_1.id is not None
+    assert poste_2.id is not None
+    assert usager_1.id is not None
+    assert usager_2.id is not None
+    stockage.ajouter_session(
+        Session(poste_id=poste_1.id, usager_id=usager_1.id, debut=LUNDI_8H + timedelta(hours=1))
+    )
+    stockage.ajouter_session(Session(poste_id=poste_2.id, usager_id=usager_2.id, debut=LUNDI_8H))
+    assert [s.poste_id for s in stockage.lister_sessions()] == [poste_2.id, poste_1.id]
 
 
 def test_sessions_debutees_entre_filtre_par_usager(stockage: Stockage) -> None:
-    stockage.ajouter_session(Session(poste_id=1, usager_id=1, debut=LUNDI_8H))
-    stockage.ajouter_session(Session(poste_id=2, usager_id=2, debut=LUNDI_8H))
-    trouvees = stockage.sessions_debutees_entre(LUNDI_8H, LUNDI_8H + timedelta(days=7), usager_id=1)
-    assert [s.usager_id for s in trouvees] == [1]
+    poste_1 = stockage.ajouter_poste(Poste(nom="PC-01"))
+    poste_2 = stockage.ajouter_poste(Poste(nom="PC-02"))
+    usager_1 = stockage.ajouter_usager(Usager(nom="Aminata", matricule="ETU001"))
+    usager_2 = stockage.ajouter_usager(Usager(nom="Ibrahim", matricule="ETU002"))
+    assert poste_1.id is not None
+    assert poste_2.id is not None
+    assert usager_1.id is not None
+    assert usager_2.id is not None
+    stockage.ajouter_session(Session(poste_id=poste_1.id, usager_id=usager_1.id, debut=LUNDI_8H))
+    stockage.ajouter_session(Session(poste_id=poste_2.id, usager_id=usager_2.id, debut=LUNDI_8H))
+    trouvees = stockage.sessions_debutees_entre(
+        LUNDI_8H, LUNDI_8H + timedelta(days=7), usager_id=usager_1.id
+    )
+    assert [s.usager_id for s in trouvees] == [usager_1.id]
 
 
 def test_sessions_chevauchant_voit_la_session_commencee_avant_la_semaine(
     stockage: Stockage,
 ) -> None:
+    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
+    usager = stockage.ajouter_usager(Usager(nom="Aminata", matricule="ETU001"))
+    assert poste.id is not None
+    assert usager.id is not None
     a_cheval = stockage.ajouter_session(
-        Session(poste_id=1, usager_id=1, debut=DIMANCHE_23H, fin=DIMANCHE_23H + timedelta(hours=2))
+        Session(
+            poste_id=poste.id,
+            usager_id=usager.id,
+            debut=DIMANCHE_23H,
+            fin=DIMANCHE_23H + timedelta(hours=2),
+        )
     )
     trouvees = stockage.sessions_chevauchant(LUNDI_MINUIT, SEMAINE_SUIVANTE)
     assert trouvees == [a_cheval]
@@ -161,12 +198,26 @@ def test_sessions_chevauchant_voit_la_session_commencee_avant_la_semaine(
 
 
 def test_sessions_chevauchant_bornes_et_sessions_ouvertes(stockage: Stockage) -> None:
-    finie_avant = Session(poste_id=1, usager_id=1, debut=DIMANCHE_23H, fin=LUNDI_MINUIT)
+    poste_1 = stockage.ajouter_poste(Poste(nom="PC-01"))
+    poste_2 = stockage.ajouter_poste(Poste(nom="PC-02"))
+    poste_3 = stockage.ajouter_poste(Poste(nom="PC-03"))
+    usager_1 = stockage.ajouter_usager(Usager(nom="Aminata", matricule="ETU001"))
+    usager_2 = stockage.ajouter_usager(Usager(nom="Ibrahim", matricule="ETU002"))
+    assert poste_1.id is not None
+    assert poste_2.id is not None
+    assert poste_3.id is not None
+    assert usager_1.id is not None
+    assert usager_2.id is not None
+    finie_avant = Session(
+        poste_id=poste_1.id, usager_id=usager_1.id, debut=DIMANCHE_23H, fin=LUNDI_MINUIT
+    )
     stockage.ajouter_session(finie_avant)  # finit pile a la borne : exclue
     stockage.ajouter_session(
-        Session(poste_id=2, usager_id=1, debut=SEMAINE_SUIVANTE)
+        Session(poste_id=poste_2.id, usager_id=usager_1.id, debut=SEMAINE_SUIVANTE)
     )  # debut = fin
-    ouverte = stockage.ajouter_session(Session(poste_id=3, usager_id=1, debut=LUNDI_8H))
+    ouverte = stockage.ajouter_session(
+        Session(poste_id=poste_3.id, usager_id=usager_2.id, debut=LUNDI_8H)
+    )
     assert stockage.sessions_chevauchant(LUNDI_MINUIT, SEMAINE_SUIVANTE) == [ouverte]
     assert stockage.sessions_chevauchant(LUNDI_MINUIT, SEMAINE_SUIVANTE, usager_id=99) == []
 
@@ -184,8 +235,14 @@ def test_incident_introuvable(stockage: Stockage) -> None:
 
 
 def test_incidents_non_resolus(stockage: Stockage) -> None:
-    ouvert = stockage.ajouter_incident(Incident(poste_id=1, description="a", signale_le=LUNDI_8H))
-    resolu = stockage.ajouter_incident(Incident(poste_id=1, description="b", signale_le=LUNDI_8H))
+    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
+    assert poste.id is not None
+    ouvert = stockage.ajouter_incident(
+        Incident(poste_id=poste.id, description="a", signale_le=LUNDI_8H)
+    )
+    resolu = stockage.ajouter_incident(
+        Incident(poste_id=poste.id, description="b", signale_le=LUNDI_8H)
+    )
     resolu.resoudre(LUNDI_8H + timedelta(hours=1))
     stockage.mettre_a_jour_incident(resolu)
     assert stockage.obtenir_incident(ouvert.id or 0) == ouvert
@@ -194,8 +251,157 @@ def test_incidents_non_resolus(stockage: Stockage) -> None:
 
 
 def test_incidents_filtres_par_poste(stockage: Stockage) -> None:
-    stockage.ajouter_incident(Incident(poste_id=1, description="a", signale_le=LUNDI_8H))
+    poste_1 = stockage.ajouter_poste(Poste(nom="PC-01"))
+    poste_2 = stockage.ajouter_poste(Poste(nom="PC-02"))
+    assert poste_1.id is not None
+    assert poste_2.id is not None
+    stockage.ajouter_incident(Incident(poste_id=poste_1.id, description="a", signale_le=LUNDI_8H))
     sur_poste_2 = stockage.ajouter_incident(
-        Incident(poste_id=2, description="b", signale_le=LUNDI_8H)
+        Incident(poste_id=poste_2.id, description="b", signale_le=LUNDI_8H)
     )
-    assert stockage.lister_incidents(poste_id=2) == [sur_poste_2]
+    assert stockage.lister_incidents(poste_id=poste_2.id) == [sur_poste_2]
+
+
+# --- Reservations (extension A) ---------------------------------------------------------------
+
+
+def test_reservations_ajout_et_chevauchement(stockage: Stockage) -> None:
+    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
+    usager = stockage.ajouter_usager(Usager(nom="Aminata", matricule="ETU001"))
+    assert poste.id is not None
+    assert usager.id is not None
+    fin = LUNDI_8H + timedelta(hours=2)
+    reservation = stockage.ajouter_reservation(
+        Reservation(poste_id=poste.id, usager_id=usager.id, debut=LUNDI_8H, fin=fin)
+    )
+    assert reservation.id is not None
+    assert stockage.obtenir_reservation(reservation.id) == reservation
+    assert stockage.lister_reservations(poste_id=poste.id) == [reservation]
+    assert stockage.reservations_chevauchant(
+        poste.id, LUNDI_8H + timedelta(minutes=30), fin - timedelta(minutes=30)
+    ) == [reservation]
+    assert stockage.reservations_chevauchant(poste.id, fin, fin + timedelta(hours=1)) == []
+    assert (
+        stockage.reservations_chevauchant(poste.id, LUNDI_8H - timedelta(hours=1), LUNDI_8H) == []
+    )
+
+
+def test_supprimer_reservation_et_introuvable(stockage: Stockage) -> None:
+    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
+    usager = stockage.ajouter_usager(Usager(nom="Aminata", matricule="ETU001"))
+    assert poste.id is not None
+    assert usager.id is not None
+    reservation = stockage.ajouter_reservation(
+        Reservation(
+            poste_id=poste.id,
+            usager_id=usager.id,
+            debut=LUNDI_8H,
+            fin=LUNDI_8H + timedelta(hours=1),
+        )
+    )
+    assert reservation.id is not None
+    stockage.supprimer_reservation(reservation.id)
+    with pytest.raises(ReservationIntrouvableError):
+        stockage.obtenir_reservation(reservation.id)
+    with pytest.raises(ReservationIntrouvableError):
+        stockage.supprimer_reservation(reservation.id)
+
+
+# --- Pings (extension B) ----------------------------------------------------------------------
+
+
+def test_pings_ordre_et_dernier_ping(stockage: Stockage) -> None:
+    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
+    assert poste.id is not None
+    premier = stockage.enregistrer_ping(
+        ResultatPing(poste_id=poste.id, instant=LUNDI_8H, joignable=True, latence_ms=12.5)
+    )
+    second = stockage.enregistrer_ping(
+        ResultatPing(
+            poste_id=poste.id,
+            instant=LUNDI_8H + timedelta(minutes=5),
+            joignable=False,
+        )
+    )
+    assert stockage.lister_pings(poste.id) == [premier, second]
+    assert stockage.dernier_ping(poste.id) == second
+
+
+def test_pings_filtre_par_poste_et_jamais_verifie(stockage: Stockage) -> None:
+    premier = stockage.ajouter_poste(Poste(nom="PC-01"))
+    second = stockage.ajouter_poste(Poste(nom="PC-02"))
+    assert premier.id is not None
+    assert second.id is not None
+    ping = stockage.enregistrer_ping(
+        ResultatPing(poste_id=premier.id, instant=LUNDI_8H, joignable=True, latence_ms=3.0)
+    )
+    assert stockage.lister_pings() == [ping]
+    assert stockage.lister_pings(second.id) == []
+    assert stockage.dernier_ping(second.id) is None
+
+
+# --- Inventaire (extension C) -----------------------------------------------------------------
+
+
+def test_logiciel_doublon_nom_version_sans_casse(stockage: Stockage) -> None:
+    stockage.ajouter_logiciel(Logiciel(nom="Python", version="3.14"))
+    with pytest.raises(DoublonError):
+        stockage.ajouter_logiciel(Logiciel(nom="python", version="3.14"))
+    stockage.ajouter_logiciel(Logiciel(nom="python", version="3.13"))
+
+
+def test_installer_et_desinstaller_sont_idempotents(stockage: Stockage) -> None:
+    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
+    logiciel = stockage.ajouter_logiciel(Logiciel(nom="Python", version="3.14"))
+    assert poste.id is not None
+    assert logiciel.id is not None
+    stockage.installer_logiciel(poste.id, logiciel.id)
+    stockage.installer_logiciel(poste.id, logiciel.id)
+    assert stockage.logiciels_du_poste(poste.id) == [logiciel]
+    stockage.desinstaller_logiciel(poste.id, logiciel.id)
+    stockage.desinstaller_logiciel(poste.id, logiciel.id)
+    assert stockage.logiciels_du_poste(poste.id) == []
+
+
+def test_inventaire_du_poste_et_postes_avec_logiciel(stockage: Stockage) -> None:
+    premier = stockage.ajouter_poste(Poste(nom="PC-01"))
+    second = stockage.ajouter_poste(Poste(nom="PC-02"))
+    logiciel_1 = stockage.ajouter_logiciel(Logiciel(nom="Python", version="3.14"))
+    logiciel_2 = stockage.ajouter_logiciel(Logiciel(nom="Vim", version="9.1"))
+    assert premier.id is not None
+    assert second.id is not None
+    assert logiciel_1.id is not None
+    assert logiciel_2.id is not None
+    stockage.installer_logiciel(premier.id, logiciel_1.id)
+    stockage.installer_logiciel(second.id, logiciel_1.id)
+    stockage.installer_logiciel(premier.id, logiciel_2.id)
+    assert stockage.logiciels_du_poste(premier.id) == [logiciel_1, logiciel_2]
+    assert stockage.postes_ayant_logiciel(logiciel_1.id) == [premier, second]
+
+
+def test_ids_inconnus_des_extensions(stockage: Stockage) -> None:
+    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
+    logiciel = stockage.ajouter_logiciel(Logiciel(nom="Python", version="3.14"))
+    assert poste.id is not None
+    assert logiciel.id is not None
+    with pytest.raises(ReservationIntrouvableError):
+        stockage.obtenir_reservation(999)
+    with pytest.raises(LogicielIntrouvableError):
+        stockage.obtenir_logiciel(999)
+    with pytest.raises(PosteIntrouvableError):
+        stockage.installer_logiciel(999, logiciel.id)
+    with pytest.raises(LogicielIntrouvableError):
+        stockage.installer_logiciel(poste.id, 999)
+
+
+def test_sessions_chevauchant_borne_haute_exclue(stockage: Stockage) -> None:
+    poste = stockage.ajouter_poste(Poste(nom="PC-01"))
+    usager = stockage.ajouter_usager(Usager(nom="Aminata", matricule="ETU001"))
+    assert poste.id is not None
+    assert usager.id is not None
+    fin = LUNDI_8H + timedelta(hours=1)
+    stockage.ajouter_session(
+        Session(poste_id=poste.id, usager_id=usager.id, debut=LUNDI_8H, fin=fin)
+    )
+    assert stockage.sessions_chevauchant(fin, fin + timedelta(hours=1)) == []
+    assert stockage.sessions_chevauchant(LUNDI_8H - timedelta(hours=1), LUNDI_8H) == []
