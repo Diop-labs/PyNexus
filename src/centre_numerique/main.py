@@ -1,4 +1,4 @@
-"""Programme principal : le menu en ligne de commande. A ECRIRE PAR C.
+"""Programme principal : le menu en ligne de commande. Proprietaire : C.
 
 Lance par `uv run centre-numerique`. Contraintes du cahier des charges :
 - une saisie incorrecte ne coupe jamais le programme et n'affiche jamais de trace d'appels ;
@@ -9,23 +9,36 @@ Fonctions attendues : postes, usagers, sessions (A), pannes, import/export (A), 
 plus une entree par extension (reservation A, ping B, inventaire C).
 """
 
+import os
 from collections.abc import Callable, Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from centre_numerique import affichage
+from centre_numerique.config import VARIABLE_PING
 from centre_numerique.exceptions import (
     CentreNumeriqueError,
     ConfigurationError,
     DonneesInvalidesError,
 )
-from centre_numerique.models import Logiciel, Session
+from centre_numerique.fichiers import (
+    FORMAT_DATE,
+    RapportImport,
+    exporter_json,
+    exporter_sessions_csv,
+    importer_postes,
+    importer_usagers,
+)
+from centre_numerique.models import Logiciel, Reservation, ResultatPing, Session
 from centre_numerique.services import (
     InventaireService,
+    PingService,
     PosteService,
+    ReservationService,
     SessionService,
     UsagerService,
 )
+from centre_numerique.services.ping_service import ping_simule, ping_systeme
 from centre_numerique.statistiques import (
     duree_moyenne,
     graphique_occupation,
@@ -45,6 +58,7 @@ _MENU_PRINCIPAL = (
     ("6", "Inventaire"),
     ("7", "Reservations"),
     ("8", "Ping"),
+    ("9", "Import / Export"),
 )
 
 
@@ -60,11 +74,23 @@ def _demander_entier(message: str) -> int:
         raise DonneesInvalidesError(f"Identifiant invalide : {texte!r}.") from None
 
 
+def _demander_date(message: str) -> datetime:
+    texte = _demander(message)
+    try:
+        return datetime.strptime(texte, FORMAT_DATE)
+    except ValueError:
+        raise DonneesInvalidesError(
+            f"Date invalide : {texte!r} (format attendu : AAAA-MM-JJ HH:MM)."
+        ) from None
+
+
 def _executer(action: Callable[[], object]) -> None:
+    """Lance une action du menu, affiche l'erreur metier eventuelle, puis laisse lire."""
     try:
         action()
     except CentreNumeriqueError as erreur:
         affichage.afficher_erreur(str(erreur))
+    affichage.attendre_entree()
 
 
 def _formater_duree(duree: timedelta) -> str:
@@ -148,6 +174,7 @@ def _menu_postes(service: PosteService) -> None:
             _executer(declarer_panne)
         else:
             affichage.afficher_erreur("Choix invalide.")
+            affichage.attendre_entree()
 
 
 def _menu_usagers(service: UsagerService) -> None:
@@ -194,6 +221,7 @@ def _menu_usagers(service: UsagerService) -> None:
             _executer(modifier)
         else:
             affichage.afficher_erreur("Choix invalide.")
+            affichage.attendre_entree()
 
 
 def _menu_sessions(service: SessionService) -> None:
@@ -229,6 +257,7 @@ def _menu_sessions(service: SessionService) -> None:
             _executer(cloturer)
         else:
             affichage.afficher_erreur("Choix invalide.")
+            affichage.attendre_entree()
 
 
 def _menu_pannes(service: PosteService) -> None:
@@ -254,6 +283,7 @@ def _menu_pannes(service: PosteService) -> None:
             _executer(resoudre)
         else:
             affichage.afficher_erreur("Choix invalide.")
+            affichage.attendre_entree()
 
 
 def _menu_statistiques(stockage: Stockage) -> None:
@@ -295,6 +325,7 @@ def _menu_statistiques(stockage: Stockage) -> None:
             affichage.afficher(f"Graphiques ecrits : {premier} et {second}.")
         else:
             affichage.afficher_erreur("Choix invalide.")
+        affichage.attendre_entree()
 
 
 def _menu_inventaire(service: InventaireService) -> None:
@@ -359,6 +390,183 @@ def _menu_inventaire(service: InventaireService) -> None:
             _executer(postes_avec_logiciel)
         else:
             affichage.afficher_erreur("Choix invalide.")
+            affichage.attendre_entree()
+
+
+def _afficher_reservations(reservations: Sequence[Reservation]) -> None:
+    if not reservations:
+        affichage.afficher("Aucune reservation.")
+        return
+    affichage.afficher(f"{'ID':>4}  {'USAGER':>6}  {'DEBUT':<16}  FIN")
+    for reservation in reservations:
+        identifiant = reservation.id if reservation.id is not None else "-"
+        debut = reservation.debut.strftime("%d/%m/%Y %H:%M")
+        fin = reservation.fin.strftime("%d/%m/%Y %H:%M")
+        affichage.afficher(f"{identifiant:>4}  {reservation.usager_id:>6}  {debut:<16}  {fin}")
+
+
+def _menu_reservations(service: ReservationService) -> None:
+    while True:
+        affichage.afficher_menu(
+            (
+                ("1", "Reservations d'un poste"),
+                ("2", "Reserver un poste"),
+                ("3", "Annuler une reservation"),
+            )
+        )
+        choix = _demander("Choix : ")
+        if choix == "0":
+            return
+        if choix == "1":
+
+            def lister() -> None:
+                poste_id = _demander_entier("Identifiant du poste : ")
+                _afficher_reservations(service.reservations_du_poste(poste_id))
+
+            _executer(lister)
+        elif choix == "2":
+
+            def reserver() -> None:
+                poste_id = _demander_entier("Identifiant du poste : ")
+                usager_id = _demander_entier("Identifiant de l'usager : ")
+                debut = _demander_date("Debut (AAAA-MM-JJ HH:MM) : ")
+                fin = _demander_date("Fin (AAAA-MM-JJ HH:MM) : ")
+                reservation = service.reserver(poste_id, usager_id, debut, fin)
+                affichage.afficher(f"Reservation enregistree (id {reservation.id}).")
+
+            _executer(reserver)
+        elif choix == "3":
+
+            def annuler() -> None:
+                reservation_id = _demander_entier("Identifiant de la reservation : ")
+                service.annuler(reservation_id)
+                affichage.afficher("Reservation annulee.")
+
+            _executer(annuler)
+        else:
+            affichage.afficher_erreur("Choix invalide.")
+            affichage.attendre_entree()
+
+
+def _afficher_rapport(rapport: RapportImport) -> None:
+    affichage.afficher(
+        f"{rapport.importees} ligne(s) importee(s), {len(rapport.rejets)} rejetee(s)."
+    )
+    for numero, raison in rapport.rejets:
+        affichage.afficher(f"  ligne {numero} : {raison}")
+
+
+def _menu_fichiers(stockage: Stockage, postes: PosteService, usagers: UsagerService) -> None:
+    dossier = Path("exports")
+    while True:
+        affichage.afficher_menu(
+            (
+                ("1", "Importer des usagers (CSV)"),
+                ("2", "Importer des postes (CSV)"),
+                ("3", "Exporter les sessions (CSV)"),
+                ("4", "Exporter un bilan (JSON)"),
+            )
+        )
+        choix = _demander("Choix : ")
+        if choix == "0":
+            return
+        if choix == "1":
+
+            def importer_les_usagers() -> None:
+                chemin = Path(_demander("Chemin du fichier : "))
+                _afficher_rapport(importer_usagers(chemin, usagers))
+
+            _executer(importer_les_usagers)
+        elif choix == "2":
+
+            def importer_les_postes() -> None:
+                chemin = Path(_demander("Chemin du fichier : "))
+                _afficher_rapport(importer_postes(chemin, postes))
+
+            _executer(importer_les_postes)
+        elif choix == "3":
+
+            def exporter_les_sessions() -> None:
+                chemin = exporter_sessions_csv(stockage.lister_sessions(), dossier / "sessions.csv")
+                affichage.afficher(f"Sessions exportees : {chemin}.")
+
+            _executer(exporter_les_sessions)
+        elif choix == "4":
+
+            def exporter_le_bilan() -> None:
+                bilan = {
+                    "postes": [
+                        {"id": p.id, "nom": p.nom, "statut": p.statut.value, "adresse": p.adresse}
+                        for p in stockage.lister_postes()
+                    ],
+                    "usagers": [
+                        {"id": u.id, "nom": u.nom, "matricule": u.matricule}
+                        for u in stockage.lister_usagers()
+                    ],
+                    "sessions": [
+                        {
+                            "poste_id": s.poste_id,
+                            "usager_id": s.usager_id,
+                            "debut": s.debut,
+                            "fin": s.fin,
+                        }
+                        for s in stockage.lister_sessions()
+                    ],
+                }
+                chemin = exporter_json(bilan, dossier / "bilan.json")
+                affichage.afficher(f"Bilan exporte : {chemin}.")
+
+            _executer(exporter_le_bilan)
+        else:
+            affichage.afficher_erreur("Choix invalide.")
+            affichage.attendre_entree()
+
+
+def _afficher_pings(resultats: Sequence[ResultatPing]) -> None:
+    if not resultats:
+        affichage.afficher("Aucun poste avec adresse a verifier.")
+        return
+    for resultat in resultats:
+        etat = f"joignable ({resultat.latence_ms:.1f} ms)" if resultat.joignable else "INJOIGNABLE"
+        affichage.afficher(f"Poste {resultat.poste_id} : {etat}")
+
+
+def _menu_ping(service: PingService, postes: PosteService) -> None:
+    while True:
+        affichage.afficher_menu(
+            (
+                ("1", "Verifier un poste"),
+                ("2", "Verifier tous les postes"),
+                ("3", "Postes injoignables"),
+                ("4", "Definir l'adresse d'un poste"),
+            )
+        )
+        choix = _demander("Choix : ")
+        if choix == "0":
+            return
+        if choix == "1":
+
+            def verifier() -> None:
+                poste_id = _demander_entier("Identifiant du poste : ")
+                _afficher_pings([service.verifier_poste(poste_id)])
+
+            _executer(verifier)
+        elif choix == "2":
+            _executer(lambda: _afficher_pings(service.verifier_tous()))
+        elif choix == "3":
+            _executer(lambda: affichage.afficher_postes(service.postes_injoignables()))
+        elif choix == "4":
+
+            def definir() -> None:
+                poste_id = _demander_entier("Identifiant du poste : ")
+                adresse = _demander("Adresse (IP ou nom d'hote, vide pour effacer) : ")
+                poste = postes.definir_adresse(poste_id, adresse)
+                affichage.afficher(f"Adresse du poste {poste.nom} : {poste.adresse or '-'}.")
+
+            _executer(definir)
+        else:
+            affichage.afficher_erreur("Choix invalide.")
+            affichage.attendre_entree()
 
 
 def _menu_principal(
@@ -367,6 +575,8 @@ def _menu_principal(
     usagers: UsagerService,
     sessions: SessionService,
     inventaire: InventaireService,
+    reservations: ReservationService,
+    ping: PingService,
 ) -> int:
     while True:
         affichage.afficher_menu(_MENU_PRINCIPAL)
@@ -392,16 +602,20 @@ def _menu_principal(
             elif choix == "6":
                 _menu_inventaire(inventaire)
             elif choix == "7":
-                affichage.afficher("Extension reservations : a integrer (A).")
+                _menu_reservations(reservations)
             elif choix == "8":
-                affichage.afficher("Extension ping : a integrer (B).")
+                _menu_ping(ping, postes)
+            elif choix == "9":
+                _menu_fichiers(stockage, postes, usagers)
             else:
                 affichage.afficher_erreur("Choix invalide.")
+                affichage.attendre_entree()
         except EOFError, KeyboardInterrupt:
             affichage.afficher()
             return 0
         except CentreNumeriqueError as erreur:
             affichage.afficher_erreur(str(erreur))
+            affichage.attendre_entree()
 
 
 def main(stockage: Stockage | None = None, horloge: Horloge = maintenant) -> int:
@@ -416,10 +630,13 @@ def main(stockage: Stockage | None = None, horloge: Horloge = maintenant) -> int
             affichage.afficher_erreur(str(erreur))
             return 1
 
+    pinger = ping_systeme if os.environ.get(VARIABLE_PING) == "reel" else ping_simule
     return _menu_principal(
         stockage,
         PosteService(stockage, horloge),
         UsagerService(stockage),
         SessionService(stockage, horloge),
         InventaireService(stockage),
+        ReservationService(stockage, horloge),
+        PingService(stockage, pinger, horloge),
     )

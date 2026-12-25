@@ -3,6 +3,7 @@
 Seuls ce module et `main.py` ont le droit d'utiliser `print` (regle T20 de ruff).
 """
 
+import sys
 from collections.abc import Iterable, Sequence
 
 from centre_numerique.models import Incident, Poste, Usager
@@ -18,8 +19,22 @@ def afficher_erreur(message: str) -> None:
     afficher(f"Erreur : {message}")
 
 
+def effacer_ecran() -> None:
+    """Efface le terminal, mais seulement dans un vrai terminal (jamais dans les tests)."""
+    if sys.stdout.isatty():
+        sys.stdout.write("\033[2J\033[H")
+        sys.stdout.flush()
+
+
+def attendre_entree() -> None:
+    """Pause pour laisser lire un resultat avant que le menu suivant efface l'ecran."""
+    if sys.stdin.isatty():
+        input("\nAppuyez sur Entree pour continuer...")
+
+
 def afficher_menu(entrees: Iterable[tuple[str, str]]) -> None:
-    """Ecrit le menu a partir de couples (touche, libelle), plus l'option Quitter."""
+    """Efface l'ecran, puis ecrit le menu (touche, libelle) et l'option Quitter."""
+    effacer_ecran()
     afficher()
     for touche, libelle in entrees:
         afficher(f"  {touche}. {libelle}")

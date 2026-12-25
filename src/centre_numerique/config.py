@@ -13,3 +13,6 @@ VARIABLE_BASE = "CENTRE_NUMERIQUE_BASE"
 
 VARIABLE_DSN = "CENTRE_NUMERIQUE_DSN"
 """Variable d'environnement : chemin du fichier SQLite, ou adresse de connexion PostgreSQL."""
+
+VARIABLE_PING = "CENTRE_NUMERIQUE_PING"
+"""Variable d'environnement : `reel` lance le vrai `ping` du systeme, sinon le ping est simule."""
