@@ -342,3 +342,27 @@ def test_ping_sans_adresse_et_adresse_dangereuse(
     assert "Adresse invalide" in sortie
     assert "Aucun poste avec adresse" in sortie
     assert stockage.lister_pings() == []
+
+
+def test_importer_l_historique_des_sessions_depuis_le_menu(
+    monkeypatch: pytest.MonkeyPatch,
+    stockage: Stockage,
+    horloge: FauxHorloge,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    usagers = tmp_path / "usagers.csv"
+    usagers.write_text("matricule,nom\nUIN001,Awa\n", encoding="utf-8")
+    postes = tmp_path / "postes.csv"
+    postes.write_text("nom,statut\nPC-01,en_service\n", encoding="utf-8")
+    sessions = tmp_path / "sessions.csv"
+    sessions.write_text(
+        "poste,matricule,debut,fin\nPC-01,UIN001,2026-11-02 08:00,2026-11-02 10:00\n",
+        encoding="utf-8",
+    )
+    _fournir(monkeypatch, ["9", "1", str(usagers), "2", str(postes), "5", str(sessions), "0", "0"])
+
+    assert main(stockage, horloge) == 0
+
+    assert "1 ligne(s) importee(s), 0 rejetee(s)." in capsys.readouterr().out
+    assert len(stockage.lister_sessions()) == 1

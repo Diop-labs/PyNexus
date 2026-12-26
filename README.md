@@ -129,4 +129,4 @@ chaque stockage). La couverture dépasse le minimum de 80 % imposé par `fail_un
 - Les réservations ne déclenchent pas d'ouverture automatique de session.
 - La tâche du soir est lancée à la main ou par un planificateur du système (cron, planificateur
   de tâches Windows) ; le projet ne l'installe pas.
-- Pistes : authentification des usagers, interface web, import des sessions et des incidents.
+- Pistes : authentification des usagers, interface web.

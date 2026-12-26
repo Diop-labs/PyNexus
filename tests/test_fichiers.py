@@ -12,6 +12,7 @@ from centre_numerique.fichiers import (
     exporter_json,
     exporter_sessions_csv,
     importer_postes,
+    importer_sessions,
     importer_usagers,
 )
 from centre_numerique.models import Session
@@ -109,3 +110,45 @@ def test_export_json_valide_avec_dates(tmp_path: Path) -> None:
 def test_export_json_refuse_un_type_inconnu(tmp_path: Path) -> None:
     with pytest.raises(TypeError):
         exporter_json({"x": object()}, tmp_path / "x.json")
+
+
+def _preparer_historique(stockage: Stockage, tmp_path: Path) -> Path:
+    UsagerService(stockage).inscrire("Awa", "U001")
+    PosteService(stockage).ajouter_poste("PC-01")
+    return tmp_path / "sessions.csv"
+
+
+def test_import_sessions_alimente_la_base_et_signale_les_rejets(
+    stockage: Stockage, tmp_path: Path
+) -> None:
+    fichier = _preparer_historique(stockage, tmp_path)
+    _ecrire(
+        fichier,
+        "poste,matricule,debut,fin\n"
+        "PC-01,U001,2026-11-02 08:00,2026-11-02 10:00\n"
+        "PC-01,U001,2026-11-02 08:00,2026-11-02 10:00\n"
+        "PC-99,U001,2026-11-02 08:00,2026-11-02 10:00\n"
+        "PC-01,U999,2026-11-02 08:00,2026-11-02 10:00\n"
+        "PC-01,U001,hier,2026-11-02 10:00\n"
+        "PC-01,U001,2026-11-03 08:00,2026-11-03 12:00\n"
+        "PC-01,U001,2026-11-04 08:00,2026-11-04 10:00\n",
+    )
+    rapport = importer_sessions(fichier, stockage)
+    assert rapport.importees == 2
+    assert [numero for numero, _ in rapport.rejets] == [3, 4, 5, 6, 7]
+    assert len(stockage.lister_sessions()) == 2
+
+
+def test_import_sessions_ouverte_une_seule_fois(stockage: Stockage, tmp_path: Path) -> None:
+    fichier = _preparer_historique(stockage, tmp_path)
+    _ecrire(
+        fichier,
+        "poste,matricule,debut,fin\nPC-01,U001,2026-11-02 08:00,\nPC-01,U001,2026-11-03 08:00,\n",
+    )
+    rapport = importer_sessions(fichier, stockage)
+    assert (rapport.importees, [n for n, _ in rapport.rejets]) == (1, [3])
+
+
+def test_import_sessions_fichier_absent(stockage: Stockage, tmp_path: Path) -> None:
+    with pytest.raises(DonneesInvalidesError):
+        importer_sessions(tmp_path / "absent.csv", stockage)
