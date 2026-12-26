@@ -7,9 +7,11 @@ et les bornes de `sessions_chevauchant`.
 """
 
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
+from centre_numerique.config import VARIABLE_BASE
 from centre_numerique.exceptions import (
     DoublonError,
     IncidentIntrouvableError,
@@ -28,7 +30,7 @@ from centre_numerique.models import (
     Session,
     Usager,
 )
-from centre_numerique.storage import Stockage
+from centre_numerique.storage import Stockage, creer_stockage
 from tests.conftest import LUNDI_8H
 
 DIMANCHE_23H = LUNDI_8H - timedelta(hours=9)  # dimanche 22 novembre, 23:00
@@ -405,3 +407,16 @@ def test_sessions_chevauchant_borne_haute_exclue(stockage: Stockage) -> None:
     )
     assert stockage.sessions_chevauchant(fin, fin + timedelta(hours=1)) == []
     assert stockage.sessions_chevauchant(LUNDI_8H - timedelta(hours=1), LUNDI_8H) == []
+
+
+def test_sans_variable_le_stockage_par_defaut_est_sqlite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    stockage = creer_stockage({})
+    assert type(stockage).__name__ == "StockageSqlite"
+    assert (tmp_path / "donnees" / "centre.db").exists()
+
+
+def test_memoire_reste_disponible() -> None:
+    assert type(creer_stockage({VARIABLE_BASE: "memoire"})).__name__ == "StockageMemoire"
