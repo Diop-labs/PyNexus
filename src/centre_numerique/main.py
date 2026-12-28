@@ -27,6 +27,7 @@ from centre_numerique.fichiers import (
     exporter_json,
     exporter_sessions_csv,
     importer_postes,
+    importer_sessions,
     importer_usagers,
 )
 from centre_numerique.models import Logiciel, Reservation, ResultatPing, Session
@@ -465,6 +466,7 @@ def _menu_fichiers(stockage: Stockage, postes: PosteService, usagers: UsagerServ
                 ("2", "Importer des postes (CSV)"),
                 ("3", "Exporter les sessions (CSV)"),
                 ("4", "Exporter un bilan (JSON)"),
+                ("5", "Importer l'historique des sessions (CSV)"),
             )
         )
         choix = _demander("Choix : ")
@@ -517,6 +519,13 @@ def _menu_fichiers(stockage: Stockage, postes: PosteService, usagers: UsagerServ
                 affichage.afficher(f"Bilan exporte : {chemin}.")
 
             _executer(exporter_le_bilan)
+        elif choix == "5":
+
+            def importer_les_sessions() -> None:
+                chemin = Path(_demander("Chemin du fichier : "))
+                _afficher_rapport(importer_sessions(chemin, stockage))
+
+            _executer(importer_les_sessions)
         else:
             affichage.afficher_erreur("Choix invalide.")
             affichage.attendre_entree()

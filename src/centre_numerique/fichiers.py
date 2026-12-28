@@ -17,11 +17,16 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from centre_numerique.exceptions import DonneesInvalidesError, DoublonError
+from centre_numerique.exceptions import (
+    DonneesInvalidesError,
+    DoublonError,
+    DureeMaxDepasseeError,
+)
 from centre_numerique.models import Session
 from centre_numerique.models.enums import StatutPoste
 from centre_numerique.services import PosteService, UsagerService
 from centre_numerique.services.poste_service import valider_adresse
+from centre_numerique.storage import Stockage
 
 FORMAT_DATE = "%Y-%m-%d %H:%M"
 
@@ -101,6 +106,66 @@ def importer_postes(chemin: Path, service: PosteService) -> RapportImport:
         except (DonneesInvalidesError, DoublonError) as erreur:
             rapport.rejets.append((numero, str(erreur)))
         else:
+            rapport.importees += 1
+    return rapport
+
+
+def _lire_date(texte: str) -> datetime | None:
+    """Lit `AAAA-MM-JJ HH:MM` ; texte vide : None. Format incorrect : DonneesInvalidesError."""
+    texte = texte.strip()
+    if not texte:
+        return None
+    try:
+        return datetime.strptime(texte, FORMAT_DATE)
+    except ValueError:
+        raise DonneesInvalidesError(f"Date incorrecte : {texte!r} (AAAA-MM-JJ HH:MM).") from None
+
+
+def importer_sessions(chemin: Path, stockage: Stockage) -> RapportImport:
+    """Importe `sessions.csv` (historique) : les sessions alimentent les statistiques.
+
+    Les postes et usagers doivent exister (importer d'abord `postes.csv` et `usagers.csv`).
+    Sont rejetees : poste ou matricule inconnu, date incorrecte, fin avant le debut, duree
+    superieure a 2 h, session deja presente (meme poste, usager et debut), session ouverte
+    alors que le poste ou l'usager en a deja une.
+
+    Raises:
+        DonneesInvalidesError: fichier introuvable, ou en-tetes absentes ou incorrectes.
+    """
+    rapport = RapportImport()
+    postes = {p.nom.casefold(): p for p in stockage.lister_postes()}
+    usagers = {u.matricule: u for u in stockage.lister_usagers()}
+    connues = {(s.poste_id, s.usager_id, s.debut) for s in stockage.lister_sessions()}
+    for numero, ligne in _lire_csv(chemin, ("poste", "matricule", "debut", "fin")):
+        if not _ligne_complete(ligne):
+            rapport.rejets.append((numero, "Nombre de colonnes incorrect."))
+            continue
+        poste = postes.get(ligne["poste"].strip().casefold())
+        usager = usagers.get(ligne["matricule"].strip())
+        if poste is None or poste.id is None:
+            rapport.rejets.append((numero, f"Poste inconnu : {ligne['poste']!r}."))
+            continue
+        if usager is None or usager.id is None:
+            rapport.rejets.append((numero, f"Matricule inconnu : {ligne['matricule']!r}."))
+            continue
+        try:
+            debut = _lire_date(ligne["debut"])
+            if debut is None:
+                raise DonneesInvalidesError("Date de debut manquante.")
+            session = Session(poste.id, usager.id, debut, _lire_date(ligne["fin"]))
+            cle = (poste.id, usager.id, debut)
+            if cle in connues:
+                raise DoublonError("Session deja presente.")
+            if session.est_ouverte and (
+                stockage.session_ouverte_du_poste(poste.id)
+                or stockage.session_ouverte_de_usager(usager.id)
+            ):
+                raise DonneesInvalidesError("Poste ou usager deja en session ouverte.")
+            stockage.ajouter_session(session)
+        except (DonneesInvalidesError, DoublonError, DureeMaxDepasseeError) as erreur:
+            rapport.rejets.append((numero, str(erreur)))
+        else:
+            connues.add(cle)
             rapport.importees += 1
     return rapport
 

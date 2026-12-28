@@ -24,7 +24,7 @@ git clone <adresse-du-depot>
 cd centre-numerique
 uv sync                              # installe Python 3.14 et les dépendances
 uv run centre-numerique-donnees      # fabrique les CSV d'essai dans donnees/
-uv run centre-numerique              # lance le menu (stockage en mémoire par défaut)
+uv run centre-numerique              # lance le menu (base SQLite `donnees/centre.db`, créée au premier lancement)
 uv run centre-numerique-cloture      # tâche automatique du soir
 uv run pytest --cov                  # tests et couverture (80 % minimum exigé)
 uv run ruff check . && uv run ruff format --check . && uv run mypy
@@ -32,11 +32,17 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
 
 | Variable d'environnement | Valeurs | Rôle |
 |---|---|---|
-| `CENTRE_NUMERIQUE_BASE` | `memoire` (défaut), `sqlite`, `postgresql` | choix du stockage |
-| `CENTRE_NUMERIQUE_DSN` | chemin du fichier SQLite, ou adresse PostgreSQL | connexion |
+| `CENTRE_NUMERIQUE_BASE` | `sqlite` (défaut), `memoire`, `postgresql` | choix du stockage |
+| `CENTRE_NUMERIQUE_DSN` | chemin du fichier SQLite (défaut `donnees/centre.db`), ou adresse PostgreSQL | connexion |
 | `CENTRE_NUMERIQUE_PING` | `reel` (vrai `ping` du système) ; sinon ping simulé | mode du ping |
 
-Exemple avec une base qui survit entre deux lancements :
+Par défaut l'historique survit entre deux lancements. Pour une base volatile (essais) :
+
+```bash
+export CENTRE_NUMERIQUE_BASE=memoire
+```
+
+Pour choisir le fichier SQLite ou utiliser PostgreSQL :
 
 ```bash
 export CENTRE_NUMERIQUE_BASE=sqlite
@@ -60,7 +66,7 @@ oubliées (fin plafonnée à début + 2 h) et écrit `rapport-AAAA-MM-JJ.txt`.
 
 Codes de retour : `0` succès, `1` erreur d'exécution, `2` mauvais argument ou mauvaise
 configuration. Elle lit la même variable `CENTRE_NUMERIQUE_BASE` : elle n'a de sens qu'avec une
-base persistante (`sqlite` ou `postgresql`).
+base persistante (`sqlite`, le défaut, ou `postgresql`).
 
 Tests PostgreSQL : sautés tant que `CENTRE_NUMERIQUE_DSN` est absente ; pour les lancer,
 exporter une chaîne de connexion vers une base **jetable** (les tables y sont supprimées).
@@ -109,7 +115,7 @@ Schéma de base et choix de conception : [CONCEPTION.md](CONCEPTION.md).
 ## 6. Tests
 
 `uv run pytest --cov`. Les tests n'utilisent que des fichiers et bases temporaires.
-333 tests s'exécutent sans configuration (plus de 430 avec PostgreSQL : les tests de contrat tournent sur
+343 tests s'exécutent sans configuration (plus de 430 avec PostgreSQL : les tests de contrat tournent sur
 chaque stockage). La couverture dépasse le minimum de 80 % imposé par `fail_under` dans
 `pyproject.toml` (valeur exacte : `uv run pytest --cov`).
 
@@ -129,4 +135,4 @@ chaque stockage). La couverture dépasse le minimum de 80 % imposé par `fail_un
 - Les réservations ne déclenchent pas d'ouverture automatique de session.
 - La tâche du soir est lancée à la main ou par un planificateur du système (cron, planificateur
   de tâches Windows) ; le projet ne l'installe pas.
-- Pistes : authentification des usagers, interface web, import des sessions et des incidents.
+- Pistes : authentification des usagers, interface web.
