@@ -115,7 +115,7 @@ Schéma de base et choix de conception : [CONCEPTION.md](CONCEPTION.md).
 ## 6. Tests
 
 `uv run pytest --cov`. Les tests n'utilisent que des fichiers et bases temporaires.
-333 tests s'exécutent sans configuration (plus de 430 avec PostgreSQL : les tests de contrat tournent sur
+343 tests s'exécutent sans configuration (plus de 430 avec PostgreSQL : les tests de contrat tournent sur
 chaque stockage). La couverture dépasse le minimum de 80 % imposé par `fail_under` dans
 `pyproject.toml` (valeur exacte : `uv run pytest --cov`).
 
